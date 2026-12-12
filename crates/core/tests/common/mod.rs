@@ -105,3 +105,203 @@ pub fn arabic101() -> KeyTable {
     common(&mut table);
     table
 }
+
+// ---------------------------------------------------------------------------
+// A simulated editor in front of the engine.
+
+use qallab_core::engine::{Action, Engine, Field, LayoutId, Layouts, Options};
+use qallab_core::keys::{KeyInput, scan};
+use qallab_core::table::KeyOut;
+
+pub const US: LayoutId = LayoutId(0x0409);
+pub const AR: LayoutId = LayoutId(0x0401);
+
+pub fn layouts() -> Layouts {
+    Layouts {
+        a: (US, us()),
+        b: (AR, arabic101()),
+    }
+}
+
+/// An editor that receives the keys the engine watches. Keys are given as
+/// codes: 0x100 to 0x1FF are extended keys, anything else is a plain scan code.
+pub struct Desk {
+    pub text: String,
+    pub layout: LayoutId,
+    pub engine: Engine,
+    pub tables: Layouts,
+    pub actions: Vec<Action>,
+    held: Vec<u16>,
+    time: u64,
+}
+
+impl Desk {
+    pub fn new() -> Self {
+        Self::with(Options::default())
+    }
+
+    pub fn with(options: Options) -> Self {
+        let mut engine = Engine::new(options, Some(layouts()));
+        engine.set_layout(US);
+        Self {
+            text: String::new(),
+            layout: US,
+            engine,
+            tables: layouts(),
+            actions: Vec::new(),
+            held: Vec::new(),
+            time: 1000,
+        }
+    }
+
+    /// Types the keys that carry these characters on a US keyboard.
+    pub fn type_keys(&mut self, us_chars: &str) {
+        let us = us();
+        for c in us_chars.chars() {
+            let (stroke, _) = us.stroke_for(&c.to_string()).expect("a US key");
+            if stroke.shift {
+                self.down(scan::LSHIFT);
+            }
+            self.press(stroke.scan);
+            if stroke.shift {
+                self.up(scan::LSHIFT);
+            }
+        }
+    }
+
+    pub fn press(&mut self, code: u16) {
+        self.down(code);
+        self.up(code);
+    }
+
+    pub fn chord(&mut self, modifiers: &[u16], code: u16) {
+        for &m in modifiers {
+            self.down(m);
+        }
+        self.press(code);
+        for &m in modifiers.iter().rev() {
+            self.up(m);
+        }
+    }
+
+    pub fn double_shift(&mut self) {
+        self.press(scan::LSHIFT);
+        self.press(scan::LSHIFT);
+    }
+
+    pub fn ctrl_double_shift(&mut self) {
+        self.down(scan::CTRL);
+        self.double_shift();
+        self.up(scan::CTRL);
+    }
+
+    pub fn click(&mut self) {
+        self.engine.reset();
+    }
+
+    pub fn wait(&mut self, ms: u64) {
+        self.time += ms;
+    }
+
+    pub fn focus(&mut self, field: Field) {
+        self.engine.focus(field);
+    }
+
+    pub fn set_layout(&mut self, id: LayoutId) {
+        self.layout = id;
+        self.engine.set_layout(id);
+    }
+
+    pub fn down(&mut self, code: u16) {
+        // The real program reads the layout on every key press.
+        self.engine.set_layout(self.layout);
+        self.held.push(code);
+        self.event(code, true);
+    }
+
+    pub fn up(&mut self, code: u16) {
+        if let Some(at) = self.held.iter().rposition(|&held| held == code) {
+            self.held.remove(at);
+        }
+        self.event(code, false);
+    }
+
+    fn event(&mut self, code: u16, down: bool) {
+        self.time += 10;
+        let extended = (0x100..0x200).contains(&code);
+        let key = KeyInput {
+            scan: if extended { code - 0x100 } else { code },
+            extended,
+            down,
+            caps: false,
+            time_ms: self.time,
+        };
+        let action = self.engine.key(key);
+        // The editor gets the key before any replacement the engine asks for.
+        if down {
+            self.editor_key(code);
+        }
+        if let Some(action) = action {
+            self.apply(action);
+        }
+    }
+
+    fn editor_key(&mut self, code: u16) {
+        let has = |m: u16| self.held.contains(&m);
+        let altgr = has(scan::ALTGR_CTRL) && has(0x100 + scan::ALT);
+        let shortcut = !altgr
+            && (has(scan::CTRL)
+                || has(0x100 + scan::CTRL)
+                || has(scan::ALT)
+                || has(0x100 + scan::LWIN));
+        if shortcut {
+            return;
+        }
+        if code == scan::BACKSPACE {
+            self.text.pop();
+            return;
+        }
+        if code == scan::ENTER {
+            self.text.push('\n');
+            return;
+        }
+        let shift = has(scan::LSHIFT) || has(scan::RSHIFT);
+        let stroke = qallab_core::keys::Stroke {
+            scan: code,
+            shift,
+            caps: false,
+            altgr,
+        };
+        let table = if self.layout == self.tables.a.0 {
+            &self.tables.a.1
+        } else {
+            &self.tables.b.1
+        };
+        if let KeyOut::Text(text) = table.get(stroke) {
+            self.text.push_str(text);
+        }
+    }
+
+    pub fn apply(&mut self, action: Action) {
+        self.actions.push(action.clone());
+        match action {
+            Action::Replace(r) => {
+                for _ in 0..r.erase {
+                    assert!(self.text.pop().is_some(), "erased more than there was");
+                }
+                self.text.push_str(&r.text);
+                if let Some(layout) = r.layout {
+                    self.layout = layout;
+                }
+            }
+            Action::Paused(_) => {}
+        }
+    }
+
+    /// Asserts that the gesture does nothing at all here.
+    pub fn assert_no_fix(&mut self) {
+        let (text, layout) = (self.text.clone(), self.layout);
+        self.double_shift();
+        assert_eq!((&self.text, self.layout), (&text, layout));
+    }
+}
