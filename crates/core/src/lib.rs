@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 pub mod convert;
+pub mod gesture;
 pub mod keys;
 pub mod memory;
 pub mod table;

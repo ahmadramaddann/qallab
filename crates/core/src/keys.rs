@@ -50,3 +50,31 @@ pub mod scan {
     /// The Ctrl press Windows invents in front of AltGr.
     pub const ALTGR_CTRL: u16 = 0x21D;
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Modifier {
+    Shift,
+    Ctrl,
+    Alt,
+    Win,
+}
+
+impl KeyInput {
+    /// Which modifier this key is, if it is one. AltGr's invented Ctrl is not.
+    pub fn modifier(&self) -> Option<Modifier> {
+        match self.scan {
+            scan::LSHIFT | scan::RSHIFT => Some(Modifier::Shift),
+            scan::CTRL => Some(Modifier::Ctrl),
+            scan::ALT => Some(Modifier::Alt),
+            scan::LWIN | scan::RWIN if self.extended => Some(Modifier::Win),
+            _ => None,
+        }
+    }
+
+    /// Tells physical keys apart. Windows is inconsistent about the extended
+    /// flag on the Shift keys, so it is ignored for them.
+    pub fn id(&self) -> (u16, bool) {
+        let shift = self.modifier() == Some(Modifier::Shift);
+        (self.scan, self.extended && !shift)
+    }
+}
