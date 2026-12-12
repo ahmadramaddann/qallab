@@ -143,6 +143,38 @@ pub fn layouts() -> Layouts {
     }
 }
 
+/// What an editor does when the key `code` goes down with `held` keys down.
+pub fn type_into(text: &mut String, held: &[u16], table: &KeyTable, code: u16) {
+    let has = |m: u16| held.contains(&m);
+    let altgr = has(scan::ALTGR_CTRL) && has(0x100 + scan::ALT);
+    let shortcut = !altgr
+        && (has(scan::CTRL)
+            || has(0x100 + scan::CTRL)
+            || has(scan::ALT)
+            || has(0x100 + scan::LWIN));
+    if shortcut {
+        return;
+    }
+    if code == scan::BACKSPACE {
+        text.pop();
+        return;
+    }
+    if code == scan::ENTER {
+        text.push('\n');
+        return;
+    }
+    let shift = has(scan::LSHIFT) || has(scan::RSHIFT);
+    let stroke = qallab_core::keys::Stroke {
+        scan: code,
+        shift,
+        caps: false,
+        altgr,
+    };
+    if let KeyOut::Text(typed) = table.get(stroke) {
+        text.push_str(typed);
+    }
+}
+
 /// An editor that receives the keys the engine watches. Keys are given as
 /// codes: 0x100 to 0x1FF are extended keys, anything else is a plain scan code.
 pub struct Desk {
@@ -272,39 +304,12 @@ impl Desk {
     }
 
     fn editor_key(&mut self, code: u16) {
-        let has = |m: u16| self.held.contains(&m);
-        let altgr = has(scan::ALTGR_CTRL) && has(0x100 + scan::ALT);
-        let shortcut = !altgr
-            && (has(scan::CTRL)
-                || has(0x100 + scan::CTRL)
-                || has(scan::ALT)
-                || has(0x100 + scan::LWIN));
-        if shortcut {
-            return;
-        }
-        if code == scan::BACKSPACE {
-            self.text.pop();
-            return;
-        }
-        if code == scan::ENTER {
-            self.text.push('\n');
-            return;
-        }
-        let shift = has(scan::LSHIFT) || has(scan::RSHIFT);
-        let stroke = qallab_core::keys::Stroke {
-            scan: code,
-            shift,
-            caps: false,
-            altgr,
-        };
         let table = if self.layout == self.tables.a.0 {
             &self.tables.a.1
         } else {
             &self.tables.b.1
         };
-        if let KeyOut::Text(text) = table.get(stroke) {
-            self.text.push_str(text);
-        }
+        type_into(&mut self.text, &self.held, table, code);
     }
 
     pub fn apply(&mut self, action: Action) {

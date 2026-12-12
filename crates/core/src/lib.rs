@@ -8,6 +8,7 @@ pub mod gate;
 pub mod gesture;
 pub mod keys;
 pub mod memory;
+pub mod session;
 pub mod settings;
 pub mod shortcuts;
 pub mod table;
