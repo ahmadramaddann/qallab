@@ -24,7 +24,12 @@ const US_PLAIN: [&str; 4] = [
     "asdfghjkl;'",
     "zxcvbnm,./",
 ];
-const US_SHIFT: [&str; 3] = ["QWERTYUIOP{}|", "ASDFGHJKL:\"", "ZXCVBNM<>?"];
+const US_SHIFT: [&str; 4] = [
+    "~!@#$%^&*()_+",
+    "QWERTYUIOP{}|",
+    "ASDFGHJKL:\"",
+    "ZXCVBNM<>?",
+];
 
 const AR_PLAIN: [&[&str]; 4] = [
     &[
@@ -36,7 +41,10 @@ const AR_PLAIN: [&[&str]; 4] = [
     &["ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط"],
     &["ئ", "ء", "ؤ", "ر", "لا", "ى", "ة", "و", "ز", "ظ"],
 ];
-const AR_SHIFT: [&[&str]; 3] = [
+const AR_SHIFT: [&[&str]; 4] = [
+    &[
+        "\u{651}", "!", "@", "#", "$", "%", "^", "&", "*", ")", "(", "_", "+",
+    ],
     &[
         "\u{64E}", "\u{64B}", "\u{64F}", "\u{64C}", "لإ", "إ", "‘", "÷", "×", "؛", "<", ">", "|",
     ],
@@ -81,7 +89,7 @@ pub fn us() -> KeyTable {
             table.set(stroke(scan), &c.to_string());
         }
     }
-    for (row, chars) in ROWS[1..].iter().zip(US_SHIFT) {
+    for (row, chars) in ROWS.iter().zip(US_SHIFT) {
         for (&scan, c) in row.iter().zip(chars.chars()) {
             table.set(shifted(scan), &c.to_string());
         }
@@ -97,7 +105,7 @@ pub fn arabic101() -> KeyTable {
             table.set(stroke(scan), text);
         }
     }
-    for (row, texts) in ROWS[1..].iter().zip(AR_SHIFT) {
+    for (row, texts) in ROWS.iter().zip(AR_SHIFT) {
         for (&scan, text) in row.iter().zip(texts) {
             table.set(shifted(scan), text);
         }
@@ -111,10 +119,22 @@ pub fn arabic101() -> KeyTable {
 
 use qallab_core::engine::{Action, Engine, Field, LayoutId, Layouts, Options};
 use qallab_core::keys::{KeyInput, scan};
+use qallab_core::shortcuts::{LocalTime, Shortcut};
 use qallab_core::table::KeyOut;
 
 pub const US: LayoutId = LayoutId(0x0409);
 pub const AR: LayoutId = LayoutId(0x0401);
+
+/// 5 March 2026, 07:09.
+pub fn now() -> LocalTime {
+    LocalTime {
+        year: 2026,
+        month: 3,
+        day: 5,
+        hour: 7,
+        minute: 9,
+    }
+}
 
 pub fn layouts() -> Layouts {
     Layouts {
@@ -131,6 +151,7 @@ pub struct Desk {
     pub engine: Engine,
     pub tables: Layouts,
     pub actions: Vec<Action>,
+    pub shortcuts: Vec<Shortcut>,
     held: Vec<u16>,
     time: u64,
 }
@@ -149,6 +170,7 @@ impl Desk {
             engine,
             tables: layouts(),
             actions: Vec::new(),
+            shortcuts: Vec::new(),
             held: Vec::new(),
             time: 1000,
         }
@@ -295,6 +317,11 @@ impl Desk {
                 }
             }
             Action::Paused(_) => {}
+            Action::Lookup(query) => {
+                if let Some(answer) = self.engine.expand(query, &self.shortcuts, now()) {
+                    self.apply(answer);
+                }
+            }
         }
     }
 

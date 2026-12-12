@@ -8,10 +8,14 @@ use crate::convert::convert_strokes;
 use crate::gesture::{Gesture, Gestures, Trigger};
 use crate::keys::{KeyInput, Modifier, Stroke, TYPING_SCANS, scan};
 use crate::memory::Word;
+use crate::shortcuts::{LocalTime, Shortcut, fill};
 use crate::table::{KeyOut, KeyTable};
 
 /// A word untouched for this long is forgotten.
 const IDLE_MS: u64 = 30_000;
+
+/// The longest shortcut text that is typed.
+const MAX_EXPANSION_CHARS: usize = 1000;
 
 /// The operating system's name for a keyboard layout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -56,9 +60,44 @@ impl fmt::Debug for Replacement {
     }
 }
 
+/// A request to look a shortcut up, to be answered with [`Engine::expand`].
+#[derive(Clone, PartialEq, Eq)]
+pub struct Query {
+    /// The name, as the keys pressed after `=`.
+    name: Vec<Stroke>,
+    /// Characters on screen: `=`, the name and the space.
+    erase: usize,
+    /// The word as typed, to put back if asked.
+    word: String,
+    /// The engine's state when the question was asked.
+    generation: u64,
+}
+
+impl fmt::Debug for Query {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Query")
+            .field("erase", &self.erase)
+            .finish_non_exhaustive()
+    }
+}
+
+/// How to undo the expansion just made.
+struct Restore {
+    erase: usize,
+    word: Word,
+}
+
+/// Shows nothing of what was typed.
+impl fmt::Debug for Restore {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Restore").finish_non_exhaustive()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
     Replace(Replacement),
+    Lookup(Query),
     Paused(bool),
 }
 
@@ -107,6 +146,9 @@ pub struct Engine {
     altgr_ctrl: bool,
     altgr: bool,
     last_typed_ms: Option<u64>,
+    restore: Option<Restore>,
+    /// Changes whenever an answer still on its way has become out of date.
+    generation: u64,
 }
 
 impl Engine {
@@ -124,6 +166,8 @@ impl Engine {
             altgr_ctrl: false,
             altgr: false,
             last_typed_ms: None,
+            restore: None,
+            generation: 0,
         }
     }
 
@@ -172,6 +216,40 @@ impl Engine {
 
     pub fn is_paused(&self) -> bool {
         self.paused
+    }
+
+    /// Answers a [`Query`]. Does nothing if anything has happened since it
+    /// was asked, or if no shortcut has that name.
+    pub fn expand(&mut self, query: Query, list: &[Shortcut], now: LocalTime) -> Option<Action> {
+        if query.generation != self.generation || self.paused || !self.may_type() {
+            return None;
+        }
+        let layouts = self.layouts.as_ref()?;
+        let wanted: Vec<u16> = query.name.iter().map(|stroke| stroke.scan).collect();
+        let named = |name: &String| {
+            [&layouts.a.1, &layouts.b.1]
+                .iter()
+                .any(|table| scans_of(name, table).is_some_and(|scans| scans == wanted))
+        };
+        let shortcut = list.iter().find(|s| s.names.iter().any(named))?;
+        let mut text = fill(&shortcut.text, now);
+        if text.chars().count() > MAX_EXPANSION_CHARS {
+            return None;
+        }
+        text.push(' ');
+
+        // The word on screen is gone; a stale one would erase the wrong amount.
+        let typed = std::mem::take(&mut self.word);
+        debug_assert_eq!(typed.typed(), query.word);
+        self.restore = erasable_one_by_one(&text).then(|| Restore {
+            erase: text.chars().count(),
+            word: typed,
+        });
+        Some(Action::Replace(Replacement {
+            erase: query.erase,
+            text,
+            layout: None,
+        }))
     }
 
     /// Takes one key event. The program being typed in receives the key too.
@@ -226,6 +304,9 @@ impl Engine {
         if self.paused || k.scan == scan::CAPS_LOCK {
             return None;
         }
+        // Any other key ends the chance to undo and dates any question asked.
+        self.restore = None;
+        self.generation += 1;
         if self.holds(Modifier::Ctrl) || self.holds(Modifier::Alt) || self.holds(Modifier::Win) {
             self.forget();
             return None;
@@ -239,13 +320,12 @@ impl Engine {
             self.forget();
             return None;
         }
-        self.type_key(k);
-        None
+        self.type_key(k)
     }
 
-    fn type_key(&mut self, k: KeyInput) {
+    fn type_key(&mut self, k: KeyInput) -> Option<Action> {
         if matches!(self.field, Field::Password | Field::Ignored) {
-            return;
+            return None;
         }
         let stroke = Stroke {
             scan: k.scan,
@@ -255,16 +335,37 @@ impl Engine {
         };
         let Some((_, table)) = self.pair().map(|(from, _)| from) else {
             self.forget();
-            return;
+            return None;
         };
-        match table.get(stroke) {
-            KeyOut::Text(text) => {
-                let text = text.to_owned();
-                self.word.push(stroke, &text);
-                self.last_typed_ms = Some(k.time_ms);
+        let text = match table.get(stroke) {
+            KeyOut::Text(text) => text.to_owned(),
+            KeyOut::Dead | KeyOut::Nothing => {
+                self.word.spoil();
+                return None;
             }
-            KeyOut::Dead | KeyOut::Nothing => self.word.spoil(),
-        }
+        };
+        let query = (text == " " && self.may_type()).then(|| self.shortcut_query());
+        self.word.push(stroke, &text);
+        self.last_typed_ms = Some(k.time_ms);
+        query.flatten().map(|mut query| {
+            query.erase = self.word.char_count();
+            query.word = self.word.typed();
+            Action::Lookup(query)
+        })
+    }
+
+    /// The question to ask if the word, now being ended by a space, is `=name`.
+    fn shortcut_query(&self) -> Option<Query> {
+        let strokes = self.word.strokes();
+        let (first, name) = strokes.split_first()?;
+        let equals = first.scan == scan::EQUALS && !first.shift && !first.altgr;
+        let ended = name.last().is_none_or(|last| last.scan == scan::SPACE);
+        (equals && !ended).then(|| Query {
+            name: name.to_vec(),
+            erase: 0,
+            word: String::new(),
+            generation: self.generation,
+        })
     }
 
     fn act(&mut self, gesture: Gesture) -> Option<Action> {
@@ -281,7 +382,19 @@ impl Engine {
     /// layout. The word is remembered in its new form, so doing it again
     /// puts the original back.
     fn fix_word(&mut self) -> Option<Action> {
-        if !matches!(self.field, Field::Normal | Field::Terminal) || self.word.is_empty() {
+        if !self.may_type() {
+            return None;
+        }
+        if let Some(restore) = self.restore.take() {
+            let text = restore.word.typed();
+            self.word = restore.word;
+            return Some(Action::Replace(Replacement {
+                erase: restore.erase,
+                text,
+                layout: None,
+            }));
+        }
+        if self.word.is_empty() {
             return None;
         }
         let (_, (to_id, to)) = self.pair()?;
@@ -344,7 +457,33 @@ impl Engine {
         })
     }
 
+    /// Whether this is a place where replacing text is allowed.
+    fn may_type(&self) -> bool {
+        matches!(self.field, Field::Normal | Field::Terminal)
+    }
+
     fn forget(&mut self) {
         self.word.clear();
+        self.restore = None;
+        self.generation += 1;
     }
+}
+
+/// The scan codes that type `name` in this layout, ignoring Shift.
+fn scans_of(name: &str, table: &KeyTable) -> Option<Vec<u16>> {
+    let mut scans = Vec::new();
+    let mut rest = name;
+    while !rest.is_empty() {
+        let (stroke, len) = table.stroke_for(rest)?;
+        scans.push(stroke.scan);
+        rest = &rest[len..];
+    }
+    Some(scans)
+}
+
+/// Whether each character is removed by its own Backspace. Emoji and other
+/// sequences are removed in one, which would make us erase too much.
+fn erasable_one_by_one(text: &str) -> bool {
+    text.chars()
+        .all(|c| c < '\u{10000}' && !matches!(c, '\u{200D}' | '\u{20E3}' | '\u{FE00}'..='\u{FE0F}'))
 }
