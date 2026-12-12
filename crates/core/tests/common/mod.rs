@@ -152,6 +152,8 @@ pub struct Desk {
     pub tables: Layouts,
     pub actions: Vec<Action>,
     pub shortcuts: Vec<Shortcut>,
+    /// Selected text, at the end of `text`, that typing would replace.
+    pub selected: Option<String>,
     held: Vec<u16>,
     time: u64,
 }
@@ -171,6 +173,7 @@ impl Desk {
             tables: layouts(),
             actions: Vec::new(),
             shortcuts: Vec::new(),
+            selected: None,
             held: Vec::new(),
             time: 1000,
         }
@@ -308,6 +311,10 @@ impl Desk {
         self.actions.push(action.clone());
         match action {
             Action::Replace(r) => {
+                // Typing over a selection removes it first.
+                if let Some(selected) = self.selected.take() {
+                    self.text.truncate(self.text.len() - selected.len());
+                }
                 for _ in 0..r.erase {
                     assert!(self.text.pop().is_some(), "erased more than there was");
                 }
@@ -317,6 +324,14 @@ impl Desk {
                 }
             }
             Action::Paused(_) => {}
+            // With nothing selected, the test answers for itself.
+            Action::ReadSelection => {
+                if let Some(selected) = self.selected.clone()
+                    && let Some(answer) = self.engine.selection(&selected)
+                {
+                    self.apply(answer);
+                }
+            }
             Action::Lookup(query) => {
                 if let Some(answer) = self.engine.expand(query, &self.shortcuts, now()) {
                     self.apply(answer);

@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 use std::fmt;
 
-use crate::convert::convert_strokes;
+use crate::convert::{Direction, convert_strokes, convert_text, direction};
 use crate::gesture::{Gesture, Gestures, Trigger};
 use crate::keys::{KeyInput, Modifier, Stroke, TYPING_SCANS, scan};
 use crate::memory::Word;
@@ -13,6 +13,9 @@ use crate::table::{KeyOut, KeyTable};
 
 /// A word untouched for this long is forgotten.
 const IDLE_MS: u64 = 30_000;
+
+/// The longest selection that is converted.
+const MAX_SELECTION_CHARS: usize = 5000;
 
 /// The longest shortcut text that is typed.
 const MAX_EXPANSION_CHARS: usize = 1000;
@@ -98,6 +101,8 @@ impl fmt::Debug for Restore {
 pub enum Action {
     Replace(Replacement),
     Lookup(Query),
+    /// Read the selected text and pass it to [`Engine::selection`].
+    ReadSelection,
     Paused(bool),
 }
 
@@ -147,6 +152,10 @@ pub struct Engine {
     altgr: bool,
     last_typed_ms: Option<u64>,
     restore: Option<Restore>,
+    /// Selection gesture made; waiting for Ctrl and Shift to be released.
+    selection_wanted: bool,
+    /// [`Action::ReadSelection`] sent; waiting for the text.
+    selection_asked: bool,
     /// Changes whenever an answer still on its way has become out of date.
     generation: u64,
 }
@@ -167,6 +176,8 @@ impl Engine {
             altgr: false,
             last_typed_ms: None,
             restore: None,
+            selection_wanted: false,
+            selection_asked: false,
             generation: 0,
         }
     }
@@ -252,6 +263,36 @@ impl Engine {
         }))
     }
 
+    /// Converts the selected text the engine asked for, to be typed over the
+    /// selection. The direction comes from which script most of it is in.
+    pub fn selection(&mut self, text: &str) -> Option<Action> {
+        if !std::mem::take(&mut self.selection_asked) || self.paused || self.field != Field::Normal
+        {
+            return None;
+        }
+        let text = text.replace("\r\n", "\n").replace('\r', "\n");
+        if text.chars().count() > MAX_SELECTION_CHARS {
+            return None;
+        }
+        let layouts = self.layouts.as_ref()?;
+        let (from, to) = match direction(&text, &layouts.a.1, &layouts.b.1)? {
+            Direction::AToB => (&layouts.a, &layouts.b),
+            Direction::BToA => (&layouts.b, &layouts.a),
+        };
+        let converted = convert_text(&text, &from.1, &to.1);
+        if converted == text {
+            return None;
+        }
+        let to = to.0;
+        self.forget();
+        self.current = Some(to);
+        Some(Action::Replace(Replacement {
+            erase: 0,
+            text: converted,
+            layout: Some(to),
+        }))
+    }
+
     /// Takes one key event. The program being typed in receives the key too.
     pub fn key(&mut self, k: KeyInput) -> Option<Action> {
         if self
@@ -288,7 +329,9 @@ impl Engine {
             self.forget();
         }
         if k.modifier().is_some() || !k.down {
-            return gesture.and_then(|g| self.act(g));
+            return gesture
+                .and_then(|g| self.act(g))
+                .or_else(|| self.ready_selection());
         }
         self.pressed(k, repeat, gesture)
     }
@@ -306,6 +349,8 @@ impl Engine {
         }
         // Any other key ends the chance to undo and dates any question asked.
         self.restore = None;
+        self.selection_wanted = false;
+        self.selection_asked = false;
         self.generation += 1;
         if self.holds(Modifier::Ctrl) || self.holds(Modifier::Alt) || self.holds(Modifier::Win) {
             self.forget();
@@ -374,8 +419,22 @@ impl Engine {
         }
         match gesture {
             Gesture::FixWord => self.fix_word(),
-            Gesture::FixSelection => None,
+            Gesture::FixSelection => {
+                self.selection_wanted = self.field == Field::Normal;
+                None
+            }
         }
+    }
+
+    /// Reading the selection has to wait until Ctrl and Shift are up, or they
+    /// would combine with what is sent to the program.
+    fn ready_selection(&mut self) -> Option<Action> {
+        if !self.selection_wanted || self.holds(Modifier::Ctrl) || self.holds(Modifier::Shift) {
+            return None;
+        }
+        self.selection_wanted = false;
+        self.selection_asked = self.field == Field::Normal && !self.paused;
+        self.selection_asked.then_some(Action::ReadSelection)
     }
 
     /// Retypes the word as the same keys would have typed it in the other
@@ -465,6 +524,8 @@ impl Engine {
     fn forget(&mut self) {
         self.word.clear();
         self.restore = None;
+        self.selection_wanted = false;
+        self.selection_asked = false;
         self.generation += 1;
     }
 }
