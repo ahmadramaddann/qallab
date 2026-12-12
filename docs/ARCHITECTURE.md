@@ -1,0 +1,56 @@
+# How Qallab is put together
+
+Two crates. Every **decision** is in `core`; every **Windows call** is in `win`.
+
+```
+crates/core   no dependencies, no unsafe, tested on any computer
+crates/win    hooks, sending keys, layouts, focus, clipboard, tray
+```
+
+## core
+
+| Module | Holds |
+|---|---|
+| `keys`, `table`, `convert` | Keys, what each key types per layout, conversion |
+| `memory` | The word being typed, as keys and characters |
+| `gesture` | Double Shift and the other triggers |
+| `engine` | What one key event means: at most one `Action` |
+| `gate` | Holding keys while a replacement is written |
+| `session` | Engine + gate + jobs, with tickets so late work cannot type |
+| `shortcuts`, `settings`, `field` | File formats, password and terminal rules |
+
+## win: four threads
+
+| Thread | Does | Must never |
+|---|---|---|
+| hook (`hook.rs`) | Keyboard and mouse hooks; calls `Session` | Block. Windows drops slow hooks |
+| typist (`worker.rs`) | Sends replacements and held keys | Wait on other programs |
+| worker (`worker.rs`) | Password check, shortcuts file, selection | |
+| tray (`tray.rs`) | Icon, menu, settings and layout changes, lock and sleep | |
+
+## One fix, step by step
+
+1. The hook gives each key to `Session`; the engine remembers the word.
+2. The second Shift release completes the gesture. The gate closes and a
+   `Replace` job goes to the typist. Keys typed from now are held.
+3. The typist checks the job is still wanted (same ticket, same window, in time),
+   sends Backspaces and the new text in one batch, and switches layout.
+4. It reports done. Held keys are sent on, through the hook again, so the engine
+   sees them. When none are left the gate opens.
+
+The gate never holds longer than 500 ms. A click or change of window cancels the
+job and releases the keys.
+
+## Safety rules built into the code
+
+- Erase counts are in characters; a key that types two (لا) counts two.
+- A lone Alt or Windows press, or any doubt, forgets the word.
+- No restore of emoji sequences: one Backspace would remove several characters.
+- Auto-repeat of a key already down is dropped during a fix, so none sticks.
+- A line break in a converted selection is typed as Shift+Enter, so a chat
+  message is not sent half-written.
+- Copied text ending in a line break is ignored: editors copy the whole line
+  when nothing is selected.
+- Types that hold typed text print only lengths in `Debug`; there is no logging.
+
+The design and the original plan are in [`superpowers/`](superpowers/).

@@ -205,3 +205,11 @@ fn queries_do_not_show_text() {
     let shown = format!("{:?}", capture_query(&mut d));
     assert!(!shown.contains("eml") && !shown.contains("scan"), "{shown}");
 }
+
+#[test]
+fn the_published_suggestions_all_parse() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../suggestions/common.txt");
+    let list = parse_shortcuts(&std::fs::read_to_string(path).expect("suggestions/common.txt"));
+    let names: Vec<&str> = list.iter().map(|s| s.names[0].as_str()).collect();
+    assert_eq!(names, ["سلام", "جزاك", "بسم", "d", "t"]);
+}

@@ -42,7 +42,7 @@ pub const SETTINGS_EXAMPLE: &str = "\
 # language = auto
 ";
 
-/// `%APPDATA%\\qallab`, if Windows says where that is.
+/// `%APPDATA%\qallab`, if Windows says where that is.
 pub fn data_dir() -> Option<PathBuf> {
     let appdata = std::env::var_os("APPDATA").filter(|v| !v.is_empty())?;
     Some(Path::new(&appdata).join("qallab"))

@@ -1,0 +1,53 @@
+name: CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  core:
+    name: Tests and lints (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: cargo fmt --all --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+
+  windows:
+    name: Tests and build (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup component add llvm-tools
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --locked --release
+      - name: No networking library is imported
+        run: ./scripts/check-imports.ps1 target/release/qallab.exe
+        shell: pwsh
+      - name: Build the installer and the portable zip
+        run: ./scripts/package.ps1
+        shell: pwsh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qallab
+          path: |
+            target/release/qallab.exe
+            dist/*.exe
+            dist/*.zip
+            dist/SHA256SUMS
+          if-no-files-found: error
+
+  no-network:
+    name: No networking dependency
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+      - name: No Windows networking feature is enabled
+        run: |
+          if grep -rn "Win32_Networking\|Win32_NetworkManagement\|Web_Http\|Networking_" --include=Cargo.toml .; then
+            echo "A networking feature of the windows crate is listed." >&2
+            exit 1
+          fi

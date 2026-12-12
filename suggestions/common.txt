@@ -1,0 +1,7 @@
+# Suggestions to copy into your own shortcuts file (tray menu, "Edit shortcuts").
+# اقتراحات تنسخها إلى ملف اختصاراتك (من قائمة الأيقونة: «تعديل الاختصارات»).
+سلام = السلام عليكم ورحمة الله وبركاته
+جزاك = جزاك الله خيرًا
+بسم = بسم الله الرحمن الرحيم
+d, date = {date}
+t, time = {time}
