@@ -263,3 +263,18 @@ fn a_lone_alt_or_windows_press_forgets() {
         d.assert_no_fix();
     }
 }
+
+#[test]
+fn new_options_apply_at_once_and_forget_the_word() {
+    let mut d = typed("lvpfh");
+    d.engine.set_options(Options {
+        trigger: Trigger::Key(0x46),
+        ..Options::default()
+    });
+    d.press(0x46);
+    assert_eq!(d.text, "lvpfh", "the word typed before is forgotten");
+    d.type_keys(" lvpfh");
+    d.assert_no_fix();
+    d.press(0x46);
+    assert_eq!(d.text, "lvpfh مرحبا");
+}

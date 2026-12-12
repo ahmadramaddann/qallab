@@ -182,6 +182,13 @@ impl Engine {
         }
     }
 
+    /// Applies changed settings and forgets the word.
+    pub fn set_options(&mut self, options: Options) {
+        self.gestures = Gestures::new(options.trigger, options.double_tap_ms);
+        self.options = options;
+        self.forget();
+    }
+
     pub fn set_layouts(&mut self, layouts: Option<Layouts>) {
         self.layouts = layouts;
         self.forget();
