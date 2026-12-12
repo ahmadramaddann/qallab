@@ -1,0 +1,179 @@
+//! The data folder and the two files in it.
+
+use std::fs::{self, OpenOptions};
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
+
+pub const SHORTCUTS_FILE: &str = "shortcuts.txt";
+pub const SETTINGS_FILE: &str = "settings.ini";
+
+/// Anything larger is not a file we wrote or expect.
+pub const MAX_FILE_BYTES: u64 = 1024 * 1024;
+
+pub const SHORTCUTS_EXAMPLE: &str = "\
+# Qallab shortcuts — اختصارات قلّاب
+# One per line:   name, alias = text
+# Type =name then Space.   اكتب ‎=الاسم ثم مسافة
+# {date} is today's date and {time} is the time.
+#
+# Remove the # in front of a line to use it:
+# سلام = السلام عليكم ورحمة الله وبركاته
+# جزاك = جزاك الله خيرًا
+# بسم = بسم الله الرحمن الرحيم
+# d, date = {date}
+# t, time = {time}
+";
+
+pub const SETTINGS_EXAMPLE: &str = "\
+# Qallab settings — إعدادات قلّاب
+# Remove the # in front of a line to change it. Saved changes apply by themselves.
+#
+# The gesture: double-shift, double-ctrl, pause, scroll-lock, or f1 to f12.
+# trigger = double-shift
+# The longest time between the two taps, in milliseconds (100 to 2000).
+# double-tap-ms = 400
+# Pause and resume.
+# pause-hotkey = ctrl+shift+f12
+# The two layouts, when more than two are installed (Windows layout ids).
+# layouts = 00000409, 00000401
+# Programs to leave alone, by file name.
+# ignore = keepass.exe, mstsc.exe
+# Menu language: auto, ar or en.
+# language = auto
+";
+
+/// `%APPDATA%\\qallab`, if Windows says where that is.
+pub fn data_dir() -> Option<PathBuf> {
+    let appdata = std::env::var_os("APPDATA").filter(|v| !v.is_empty())?;
+    Some(Path::new(&appdata).join("qallab"))
+}
+
+/// Writes the commented examples where a file is missing. Never overwrites.
+pub fn ensure_files_in(dir: &Path) -> io::Result<()> {
+    fs::create_dir_all(dir)?;
+    for (name, example) in [
+        (SHORTCUTS_FILE, SHORTCUTS_EXAMPLE),
+        (SETTINGS_FILE, SETTINGS_EXAMPLE),
+    ] {
+        match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(dir.join(name))
+        {
+            Ok(mut file) => file.write_all(example.as_bytes())?,
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
+}
+
+/// The file's text, or `None` if it is missing, too large or not text.
+/// Accepts UTF-8, and UTF-16 with a byte order mark.
+pub fn read_limited(path: &Path) -> Option<String> {
+    let mut bytes = Vec::new();
+    fs::File::open(path)
+        .ok()?
+        .take(MAX_FILE_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    if bytes.len() as u64 > MAX_FILE_BYTES {
+        return None;
+    }
+    let utf16 = |bytes: &[u8], read: fn([u8; 2]) -> u16| {
+        let (pairs, odd) = bytes.as_chunks::<2>();
+        if !odd.is_empty() {
+            return None;
+        }
+        let units: Vec<u16> = pairs.iter().map(|&pair| read(pair)).collect();
+        String::from_utf16(&units).ok()
+    };
+    match bytes.as_slice() {
+        [0xFF, 0xFE, rest @ ..] => utf16(rest, u16::from_le_bytes),
+        [0xFE, 0xFF, rest @ ..] => utf16(rest, u16::from_be_bytes),
+        _ => String::from_utf8(bytes).ok(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::PathBuf;
+
+    use qallab_core::settings::{Settings, parse_settings};
+    use qallab_core::shortcuts::parse_shortcuts;
+
+    use super::*;
+
+    /// A new empty folder, removed when the test ends.
+    struct Folder(PathBuf);
+
+    impl Folder {
+        fn new(name: &str) -> Self {
+            let path = std::env::temp_dir().join(format!("qallab-{name}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&path);
+            fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+    }
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn ensure_files_creates_what_is_missing_and_never_overwrites() {
+        let folder = Folder::new("ensure");
+        let dir = folder.0.join("qallab");
+        ensure_files_in(&dir).unwrap();
+        assert!(dir.join(SETTINGS_FILE).exists());
+        fs::write(dir.join(SHORTCUTS_FILE), "mine = kept").unwrap();
+        ensure_files_in(&dir).unwrap();
+        assert_eq!(
+            fs::read_to_string(dir.join(SHORTCUTS_FILE)).unwrap(),
+            "mine = kept"
+        );
+    }
+
+    #[test]
+    fn the_examples_change_nothing_until_edited() {
+        assert_eq!(parse_shortcuts(SHORTCUTS_EXAMPLE), []);
+        let (settings, bad) = parse_settings(SETTINGS_EXAMPLE);
+        assert_eq!((settings, bad), (Settings::default(), Vec::new()));
+    }
+
+    #[test]
+    fn reads_utf8_and_the_utf16_that_notepad_can_save() {
+        let folder = Folder::new("read");
+        let path = folder.0.join("f");
+        fs::write(&path, "\u{feff}سلام = x").unwrap();
+        assert_eq!(read_limited(&path).as_deref(), Some("\u{feff}سلام = x"));
+        for big_endian in [false, true] {
+            let bytes: Vec<u8> = "\u{feff}سلام = x"
+                .encode_utf16()
+                .flat_map(|u| {
+                    if big_endian {
+                        u.to_be_bytes()
+                    } else {
+                        u.to_le_bytes()
+                    }
+                })
+                .collect();
+            fs::write(&path, bytes).unwrap();
+            assert_eq!(read_limited(&path).as_deref(), Some("سلام = x"));
+        }
+    }
+
+    #[test]
+    fn missing_huge_or_broken_files_are_ignored() {
+        let folder = Folder::new("bad");
+        assert_eq!(read_limited(&folder.0.join("absent")), None);
+        let path = folder.0.join("f");
+        fs::write(&path, vec![b'a'; MAX_FILE_BYTES as usize + 1]).unwrap();
+        assert_eq!(read_limited(&path), None);
+        fs::write(&path, [0xC3, 0x28]).unwrap();
+        assert_eq!(read_limited(&path), None);
+    }
+}

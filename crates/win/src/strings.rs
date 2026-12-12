@@ -1,0 +1,162 @@
+//! Everything Qallab says, in Arabic and English.
+
+use qallab_core::settings::Language;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lang {
+    Arabic,
+    English,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Item {
+    Pause,
+    EditShortcuts,
+    EditSettings,
+    StartWithWindows,
+    About,
+    Exit,
+}
+
+/// The menu, top to bottom.
+pub const ITEMS: [Item; 6] = [
+    Item::Pause,
+    Item::EditShortcuts,
+    Item::EditSettings,
+    Item::StartWithWindows,
+    Item::About,
+    Item::Exit,
+];
+
+const NAME: &str = "قلّاب Qallab — يقلب الخطأ صح!";
+
+/// `ui_language` is the Windows language id of the user interface.
+pub fn lang(setting: Language, ui_language: u16) -> Lang {
+    match setting {
+        Language::Arabic => Lang::Arabic,
+        Language::English => Lang::English,
+        Language::Auto if ui_language & 0x3FF == 0x01 => Lang::Arabic,
+        Language::Auto => Lang::English,
+    }
+}
+
+pub fn label(item: Item, lang: Lang) -> &'static str {
+    let (arabic, english) = match item {
+        Item::Pause => ("إيقاف مؤقت", "Pause"),
+        Item::EditShortcuts => ("تعديل الاختصارات", "Edit shortcuts"),
+        Item::EditSettings => ("تعديل الإعدادات", "Edit settings"),
+        Item::StartWithWindows => ("التشغيل مع ويندوز", "Start with Windows"),
+        Item::About => ("حول", "About"),
+        Item::Exit => ("خروج", "Exit"),
+    };
+    match lang {
+        Lang::Arabic => arabic,
+        Lang::English => english,
+    }
+}
+
+/// The text under the tray icon. `bad_lines` are settings lines not understood.
+pub fn tooltip(lang: Lang, conversion_on: bool, paused: bool, bad_lines: &[usize]) -> String {
+    let arabic = lang == Lang::Arabic;
+    let mut text = NAME.to_owned();
+    if paused {
+        text.push_str(if arabic {
+            "\nموقوف مؤقتًا"
+        } else {
+            "\nPaused"
+        });
+    }
+    if !conversion_on {
+        text.push_str(if arabic {
+            "\nالتحويل متوقف: يلزم تخطيطان"
+        } else {
+            "\nConversion off: two layouts needed"
+        });
+    }
+    if !bad_lines.is_empty() {
+        let shown: Vec<String> = bad_lines.iter().take(3).map(usize::to_string).collect();
+        let more = if bad_lines.len() > 3 { ", …" } else { "" };
+        text.push_str(if arabic {
+            "\nsettings.ini: أسطر غير مفهومة "
+        } else {
+            "\nsettings.ini: check line "
+        });
+        text.push_str(&shown.join(", "));
+        text.push_str(more);
+    }
+    text
+}
+
+pub fn about(lang: Lang) -> String {
+    let version = env!("CARGO_PKG_VERSION");
+    let repository = env!("CARGO_PKG_REPOSITORY");
+    match lang {
+        Lang::Arabic => format!(
+            "{NAME}\nالإصدار {version}\n\nبرنامج حر برخصة MIT، لا يتصل بأي شبكة.\n\
+             يستفيد من منطق gswitch (© 2025 arumata).\n\n{repository}"
+        ),
+        Lang::English => format!(
+            "{NAME}\nVersion {version}\n\nFree software under the MIT licence. It uses no network.\n\
+             Builds on logic from gswitch (© 2025 arumata).\n\n{repository}"
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use qallab_core::settings::Language;
+
+    use super::*;
+
+    #[test]
+    fn every_menu_item_has_both_languages() {
+        for item in ITEMS {
+            for lang in [Lang::Arabic, Lang::English] {
+                assert!(!label(item, lang).is_empty(), "{item:?} {lang:?}");
+            }
+            assert_ne!(label(item, Lang::Arabic), label(item, Lang::English));
+        }
+    }
+
+    #[test]
+    fn the_language_follows_windows_unless_set() {
+        assert_eq!(lang(Language::Auto, 0x0401), Lang::Arabic);
+        assert_eq!(lang(Language::Auto, 0x3801), Lang::Arabic);
+        assert_eq!(lang(Language::Auto, 0x0409), Lang::English);
+        assert_eq!(lang(Language::English, 0x0401), Lang::English);
+        assert_eq!(lang(Language::Arabic, 0x0409), Lang::Arabic);
+    }
+
+    #[test]
+    fn the_tooltip_says_what_is_wrong_and_fits() {
+        for lang in [Lang::Arabic, Lang::English] {
+            let plain = tooltip(lang, true, false, &[]);
+            assert_eq!(plain, "قلّاب Qallab — يقلب الخطأ صح!");
+            let off = tooltip(
+                lang,
+                false,
+                true,
+                &[3, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25],
+            );
+            assert!(off.len() > plain.len());
+            // The notification area keeps 127 UTF-16 units.
+            assert!(off.encode_utf16().count() <= 127, "{off}");
+        }
+    }
+
+    #[test]
+    fn about_names_the_licence_and_gswitch() {
+        for lang in [Lang::Arabic, Lang::English] {
+            let text = about(lang);
+            for part in [
+                "MIT",
+                "gswitch",
+                "arumata",
+                "github.com",
+                env!("CARGO_PKG_VERSION"),
+            ] {
+                assert!(text.contains(part), "{part}");
+            }
+        }
+    }
+}
