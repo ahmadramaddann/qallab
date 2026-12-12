@@ -107,7 +107,8 @@ in. Names work in either layout. Ideas: [`suggestions/common.txt`](suggestions/c
 - It does not work inside windows run as administrator.
 - The portable version has no firewall rule.
 - Converting a selection may copy it for a moment and then restore your clipboard. With
-  Windows cloud clipboard on, the other program may sync its own copy.
+  Windows cloud clipboard on, the other program may sync its own copy. A program that
+  takes more than a second to copy can leave the selection on your clipboard.
 - Converting a selection from Arabic to English reads لا as the `b` key, since text alone
   cannot say whether it was `gh`. Fixing the last word is always exact.
 - Autocorrect and address-bar suggestions can change text underneath it.

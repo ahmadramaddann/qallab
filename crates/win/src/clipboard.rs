@@ -14,7 +14,7 @@ pub fn is_memory_format(format: u32) -> bool {
 pub const MAX_SAVED_BYTES: usize = 64 * 1024 * 1024;
 
 #[cfg(windows)]
-pub use sys::{read_text, restore, snapshot};
+pub use sys::{Snapshot, read_text, restore, snapshot};
 
 #[cfg(windows)]
 mod sys {
@@ -173,16 +173,23 @@ mod sys {
         Some(Snapshot(saved))
     }
 
-    pub fn restore(snapshot: &Snapshot) {
-        let Some(_open) = Open::new() else { return };
+    /// False if the clipboard could not be opened and emptied.
+    pub fn restore(snapshot: &Snapshot) -> bool {
+        let Some(_open) = Open::new() else {
+            return false;
+        };
         // SAFETY: the clipboard is open.
-        if unsafe { EmptyClipboard() }.is_err() || snapshot.0.is_empty() {
-            return;
+        if unsafe { EmptyClipboard() }.is_err() {
+            return false;
+        }
+        if snapshot.0.is_empty() {
+            return true;
         }
         for (format, bytes) in &snapshot.0 {
             put(*format, bytes);
         }
         mark_private();
+        true
     }
 
     pub fn read_text() -> Option<String> {
@@ -236,7 +243,7 @@ mod tests {
         let saved = snapshot().expect("a saved clipboard");
         sys::set_text("something else");
         assert_eq!(read_text().as_deref(), Some("something else"));
-        restore(&saved);
+        assert!(restore(&saved));
         assert_eq!(read_text().as_deref(), Some("قلّاب kept"));
     }
 }

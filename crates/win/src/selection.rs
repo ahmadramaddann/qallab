@@ -7,6 +7,47 @@ pub fn usable_copy(text: &str) -> bool {
     !text.is_empty() && !text.ends_with(['\n', '\r'])
 }
 
+/// What copying a selection needs from the computer.
+pub trait Clipboard {
+    /// Changes whenever anything writes to the clipboard.
+    fn sequence(&mut self) -> u32;
+    /// Asks the program to copy its selection.
+    fn copy(&mut self);
+    fn read_text(&mut self) -> Option<String>;
+    /// Puts back what was there before. False if the clipboard was busy.
+    fn restore(&mut self) -> bool;
+    /// Waits [`STEP_MS`].
+    fn pause(&mut self);
+}
+
+pub const STEP_MS: u64 = 10;
+/// A copy that arrives after we stop waiting replaces the user's clipboard for
+/// good, so wait well beyond the usual: one second.
+const COPY_STEPS: u32 = 100;
+/// Each attempt itself waits for the clipboard, so this is a couple of seconds.
+const RESTORE_ATTEMPTS: u32 = 20;
+
+/// Copies the selection, then puts the clipboard back as it was.
+pub fn copy_selection(clipboard: &mut impl Clipboard) -> Option<String> {
+    let before = clipboard.sequence();
+    clipboard.copy();
+    let changed = (0..COPY_STEPS).any(|_| {
+        clipboard.pause();
+        clipboard.sequence() != before
+    });
+    if !changed {
+        return None;
+    }
+    let text = clipboard.read_text();
+    for _ in 0..RESTORE_ATTEMPTS {
+        if clipboard.restore() {
+            break;
+        }
+        clipboard.pause();
+    }
+    text.filter(|text| usable_copy(text))
+}
+
 /// The most UTF-16 units read: enough to know a selection is over the limit.
 pub const MAX_READ: i32 = 10_001;
 
@@ -24,7 +65,7 @@ mod sys {
         IUIAutomationTextPattern, UIA_IsReadOnlyAttributeId, UIA_TextPatternId,
     };
 
-    use super::{MAX_READ, usable_copy};
+    use super::{Clipboard, MAX_READ, STEP_MS, copy_selection};
     use crate::{clipboard, focus, send};
 
     /// The selected text, or `None` if there is none that can safely be typed
@@ -71,30 +112,130 @@ mod sys {
         }
     }
 
-    /// Copies with Ctrl+Insert, then puts the clipboard back as it was.
-    fn by_copying() -> Option<String> {
-        // If the clipboard cannot be saved completely, leave it alone.
-        let saved = clipboard::snapshot()?;
-        // SAFETY: no arguments.
-        let before = unsafe { GetClipboardSequenceNumber() };
-        send::send(&send::plan_copy(), send::TAG_OWN);
-        let changed = (0..30).any(|_| {
-            sleep(Duration::from_millis(10));
+    struct System(clipboard::Snapshot);
+
+    impl Clipboard for System {
+        fn sequence(&mut self) -> u32 {
             // SAFETY: no arguments.
-            unsafe { GetClipboardSequenceNumber() != before }
-        });
-        if !changed {
-            return None;
+            unsafe { GetClipboardSequenceNumber() }
         }
-        let text = clipboard::read_text();
-        clipboard::restore(&saved);
-        text.filter(|text| usable_copy(text))
+        fn copy(&mut self) {
+            send::send(&send::plan_copy(), send::TAG_OWN);
+        }
+        fn read_text(&mut self) -> Option<String> {
+            clipboard::read_text()
+        }
+        fn restore(&mut self) -> bool {
+            clipboard::restore(&self.0)
+        }
+        fn pause(&mut self) {
+            sleep(Duration::from_millis(STEP_MS));
+        }
+    }
+
+    /// Copies with Ctrl+Insert. If the clipboard cannot be saved completely,
+    /// it is left alone.
+    fn by_copying() -> Option<String> {
+        copy_selection(&mut System(clipboard::snapshot()?))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A clipboard holding "mine", and a program that copies "theirs".
+    struct Fake {
+        holds: &'static str,
+        /// Pauses after being asked before the copy arrives.
+        copy_after: u32,
+        /// Restores that find the clipboard held by someone else.
+        busy_restores: u32,
+        waited: Option<u32>,
+        sequence: u32,
+    }
+
+    impl Fake {
+        fn new(copy_after: u32, busy_restores: u32) -> Self {
+            Self {
+                holds: "mine",
+                copy_after,
+                busy_restores,
+                waited: None,
+                sequence: 7,
+            }
+        }
+    }
+
+    impl Clipboard for Fake {
+        fn sequence(&mut self) -> u32 {
+            self.sequence
+        }
+        fn copy(&mut self) {
+            self.waited = Some(0);
+        }
+        fn read_text(&mut self) -> Option<String> {
+            Some(self.holds.to_owned())
+        }
+        fn restore(&mut self) -> bool {
+            if self.busy_restores > 0 {
+                self.busy_restores -= 1;
+                return false;
+            }
+            self.holds = "mine";
+            self.sequence += 1;
+            true
+        }
+        fn pause(&mut self) {
+            if let Some(waited) = &mut self.waited {
+                *waited += 1;
+                if *waited == self.copy_after {
+                    self.holds = "theirs";
+                    self.sequence += 1;
+                }
+            }
+        }
+    }
+
+    /// The program copies when it gets to it, whether anyone still waits.
+    fn after_a_while(clipboard: &mut Fake) {
+        for _ in 0..500 {
+            clipboard.pause();
+        }
+    }
+
+    #[test]
+    fn the_clipboard_is_put_back_after_copying() {
+        let mut clipboard = Fake::new(2, 0);
+        assert_eq!(copy_selection(&mut clipboard).as_deref(), Some("theirs"));
+        assert_eq!(clipboard.holds, "mine");
+    }
+
+    /// Word, remote desktops and busy computers can take most of a second.
+    #[test]
+    fn a_slow_copy_does_not_cost_the_clipboard() {
+        let mut clipboard = Fake::new(80, 0);
+        copy_selection(&mut clipboard);
+        after_a_while(&mut clipboard);
+        assert_eq!(clipboard.holds, "mine");
+    }
+
+    /// Clipboard managers open the clipboard just after it changes.
+    #[test]
+    fn restoring_is_tried_again_while_the_clipboard_is_busy() {
+        let mut clipboard = Fake::new(2, 5);
+        copy_selection(&mut clipboard);
+        after_a_while(&mut clipboard);
+        assert_eq!(clipboard.holds, "mine");
+    }
+
+    /// Nothing was selected: the clipboard is not rewritten for nothing.
+    #[test]
+    fn nothing_copied_leaves_the_clipboard_alone() {
+        let mut clipboard = Fake::new(u32::MAX, 0);
+        assert_eq!(copy_selection(&mut clipboard), None);
+        assert_eq!(clipboard.sequence, 7);
+    }
 
     /// Editors such as VS Code copy the whole line when nothing is selected,
     /// and Excel copies the cell. Typing that back would change unasked text.

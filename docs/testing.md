@@ -40,6 +40,7 @@ a fix → nothing lost or doubled.
 | Nothing selected in VS Code: nothing happens | | |
 | Text selected on a web page (not editable): nothing happens | | |
 | An image copied beforehand is still on the clipboard | | |
+| With a clipboard manager running, and in Word or over remote desktop: what was copied before is still there | | |
 
 ### Shortcuts
 

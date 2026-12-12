@@ -272,7 +272,8 @@ impl Engine {
 
         // The word on screen is gone; a stale one would erase the wrong amount.
         let typed = std::mem::take(&mut self.word);
-        debug_assert_eq!(typed.typed(), query.word);
+        // Not `assert_eq!`, which would print typed text when it fails.
+        debug_assert!(typed.typed() == query.word);
         self.restore = erasable_one_by_one(&text).then(|| Restore {
             erase: text.chars().count(),
             word: typed,
