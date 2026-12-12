@@ -1,0 +1,6 @@
+//! Every Qallab decision. No operating system calls and no dependencies.
+#![forbid(unsafe_code)]
+
+pub mod convert;
+pub mod keys;
+pub mod table;
