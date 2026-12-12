@@ -44,3 +44,15 @@ fn other_terminals_are_terminals() {
         );
     }
 }
+
+#[test]
+fn spreadsheets_are_told_apart() {
+    for exe in ["excel.exe", "EXCEL.EXE", "et.exe", "soffice.bin"] {
+        assert_eq!(
+            field_for("", exe, Some(false), &[]),
+            Field::Spreadsheet,
+            "{exe}"
+        );
+    }
+    assert_eq!(field_for("", "excel.exe", Some(true), &[]), Field::Password);
+}

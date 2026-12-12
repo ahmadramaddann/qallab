@@ -139,3 +139,33 @@ fn windows_line_breaks_are_normalised() {
     };
     assert_eq!(replacement.text, "اثممخ\nاثممخ\nاثممخ");
 }
+
+/// A line break typed into a cell leaves it, and the rest would be written
+/// over another cell.
+#[test]
+fn several_lines_are_left_alone_in_a_spreadsheet() {
+    for selected in ["اثممخ\nاثممخ", "اثممخ\r\nاثممخ"] {
+        let mut d = Desk::new();
+        d.engine.focus(Field::Spreadsheet);
+        select_and_fix(&mut d, selected);
+        assert_eq!(asked(&d), 1);
+        assert_eq!(d.text, selected);
+    }
+}
+
+#[test]
+fn one_line_is_still_converted_in_a_spreadsheet() {
+    let mut d = Desk::new();
+    d.engine.focus(Field::Spreadsheet);
+    select_and_fix(&mut d, "اثممخ");
+    assert_eq!(d.text, "hello");
+}
+
+#[test]
+fn the_last_word_is_still_fixed_in_a_spreadsheet() {
+    let mut d = Desk::new();
+    d.engine.focus(Field::Spreadsheet);
+    d.type_keys("lvpfh");
+    d.double_shift();
+    assert_eq!(d.text, "مرحبا");
+}

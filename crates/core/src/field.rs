@@ -11,6 +11,9 @@ const TERMINALS: [&str; 5] = [
     "VirtualConsoleClass",
 ];
 
+/// Programs where a line break typed into a cell leaves the cell.
+const SPREADSHEETS: [&str; 3] = ["excel.exe", "et.exe", "soffice.bin"];
+
 /// `is_password` is `None` when the program does not say.
 pub fn field_for(
     window_class: &str,
@@ -25,6 +28,8 @@ pub fn field_for(
         Field::Ignored
     } else if TERMINALS.contains(&window_class) {
         Field::Terminal
+    } else if SPREADSHEETS.contains(&exe.as_str()) {
+        Field::Spreadsheet
     } else {
         Field::Normal
     }

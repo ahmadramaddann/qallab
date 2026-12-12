@@ -38,8 +38,10 @@ crates/win    hooks, sending keys, layouts, focus, clipboard, tray
 4. It reports done. Held keys are sent on, through the hook again, so the engine
    sees them. When none are left the gate opens.
 
-The gate never holds longer than 500 ms. A click or change of window cancels the
-job and releases the keys.
+The gate never holds longer than 500 ms. If keys are still held after 350 ms the
+job is given up and they are sent on while the gate is still closed, so newer
+keys queue behind them. A click or change of window cancels the job and releases
+the keys.
 
 ## Safety rules built into the code
 
@@ -47,6 +49,10 @@ job and releases the keys.
 - A lone Alt or Windows press, or any doubt, forgets the word.
 - No restore of emoji sequences: one Backspace would remove several characters.
 - Auto-repeat of a key already down is dropped during a fix, so none sticks.
+- Held events keep their order: a release never overtakes a held press.
+- The pause hotkey and a single-key trigger are swallowed, press and release, so
+  they do not also act in the program (Ctrl+Shift+F12 is Print in Word).
+- In spreadsheets a multi-line selection is left alone.
 - A line break in a converted selection is typed as Shift+Enter, so a chat
   message is not sent half-written.
 - Copied text ending in a line break is ignored: editors copy the whole line

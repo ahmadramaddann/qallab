@@ -6,8 +6,9 @@ mod common;
 use std::collections::VecDeque;
 
 use common::{AR, US, layouts, now, type_into};
-use qallab_core::engine::{Engine, LayoutId, Options};
-use qallab_core::gate::Verdict;
+use qallab_core::engine::{Engine, Field, LayoutId, Options};
+use qallab_core::gate::{Gate, Verdict};
+use qallab_core::gesture::Trigger;
 use qallab_core::keys::{KeyInput, scan};
 use qallab_core::session::{Job, Origin, Session, Work};
 use qallab_core::shortcuts::{Shortcut, parse_shortcuts};
@@ -28,7 +29,11 @@ struct Rig {
 
 impl Rig {
     fn new() -> Self {
-        let mut engine = Engine::new(Options::default(), Some(layouts()));
+        Self::with(Options::default())
+    }
+
+    fn with(options: Options) -> Self {
+        let mut engine = Engine::new(options, Some(layouts()));
         engine.set_layout(US);
         Self {
             session: Session::new(engine),
@@ -227,20 +232,34 @@ fn a_click_cancels_the_job_and_releases_the_keys() {
 }
 
 #[test]
-fn a_stalled_job_releases_the_keys_after_the_limit() {
+fn a_stalled_job_releases_held_keys_before_the_limit() {
     let mut r = Rig::new();
     r.type_keys("lvpfh");
     r.double_shift();
     r.type_keys("a");
     let fix = r.pop();
-    assert_eq!(r.session.tick(fix.deadline_ms), None);
-    r.time = fix.deadline_ms + 1;
+    let closed_at = fix.deadline_ms - Gate::LIMIT_MS;
+    assert_eq!(r.session.tick(closed_at + Session::GIVE_UP_MS), None);
+    r.time = closed_at + Session::GIVE_UP_MS + 1;
     let replay = r.session.tick(r.time);
     r.jobs.extend(replay);
     r.run_all();
     assert_eq!(r.text, "lvpfha");
     r.run(fix);
     assert_eq!(r.text, "lvpfha", "too late to type");
+}
+
+/// Nothing is waiting, so a slow program gets the whole limit.
+#[test]
+fn a_slow_job_with_nothing_held_has_until_the_limit() {
+    let mut r = Rig::new();
+    r.type_keys("lvpfh");
+    r.double_shift();
+    let fix = r.pop();
+    assert_eq!(r.session.tick(fix.deadline_ms), None);
+    assert!(r.session.busy());
+    r.run(fix);
+    assert_eq!(r.text, "مرحبا");
 }
 
 #[test]
@@ -382,4 +401,108 @@ fn abandoning_an_old_job_does_nothing() {
     r.double_shift();
     r.run_all();
     assert_eq!(r.text, "lvpfh", "the word is still remembered");
+}
+
+/// Shift let go while letters wait must not overtake them, or they come out
+/// in lower case.
+#[test]
+fn a_release_never_overtakes_keys_held_before_it() {
+    let mut r = Rig::new();
+    r.type_keys("=zz");
+    r.down(scan::LSHIFT);
+    r.press(scan::SPACE);
+    r.press(0x23);
+    r.up(scan::LSHIFT);
+    r.run_all();
+    assert_eq!(r.text, "=zz H");
+    assert!(r.held.is_empty(), "{:?}", r.held);
+}
+
+/// The job is given up early, so that the held keys can be sent while newer
+/// ones still wait behind them.
+#[test]
+fn keys_typed_while_held_keys_are_being_sent_stay_behind_them() {
+    let mut r = Rig::new();
+    r.type_keys("lvpfh");
+    r.double_shift();
+    r.type_keys("a");
+    let fix = r.pop();
+    let closed_at = fix.deadline_ms - Gate::LIMIT_MS;
+    r.time = closed_at + Session::GIVE_UP_MS + 1;
+    let replay = r.session.tick(r.time);
+    r.jobs.extend(replay);
+    r.type_keys("s");
+    assert_eq!(r.text, "lvpfh", "still held, behind the others");
+    r.run_all();
+    r.run(fix);
+    assert_eq!(r.text, "lvpfhas");
+}
+
+#[test]
+fn a_stuck_typist_still_frees_the_keyboard_at_the_limit() {
+    let mut r = Rig::new();
+    r.type_keys("lvpfh");
+    r.double_shift();
+    r.type_keys("a");
+    let fix = r.pop();
+    r.time = fix.deadline_ms - Gate::LIMIT_MS + Session::GIVE_UP_MS + 1;
+    let _never_run = r.session.tick(r.time);
+    r.time = fix.deadline_ms + 1;
+    assert_eq!(r.session.tick(r.time), None);
+    assert!(r.down(0x1F));
+}
+
+const F5: u16 = 0x3F;
+const ALT: u16 = 0x38;
+
+/// Otherwise Ctrl+Shift+F12 would also open Print in Word.
+#[test]
+fn the_pause_hotkey_never_reaches_the_program() {
+    let mut r = Rig::new();
+    r.down(CTRL);
+    r.down(scan::LSHIFT);
+    assert!(!r.down(F12));
+    assert!(!r.down(F12), "auto-repeat");
+    assert!(!r.up(F12));
+    assert!(r.up(scan::LSHIFT));
+    assert!(r.up(CTRL));
+}
+
+/// Otherwise F5 as a trigger would also reload the page being fixed.
+#[test]
+fn a_single_key_trigger_never_reaches_the_program() {
+    let options = Options {
+        trigger: Trigger::Key(F5),
+        ..Options::default()
+    };
+    let mut r = Rig::with(options);
+    r.type_keys("lvpfh");
+    assert!(!r.down(F5));
+    assert!(!r.up(F5), "the release, during the fix");
+    r.run_all();
+    assert_eq!(r.text, "مرحبا");
+}
+
+#[test]
+fn the_trigger_key_is_left_alone_when_qallab_is_not_acting() {
+    let options = Options {
+        trigger: Trigger::Key(F5),
+        ..Options::default()
+    };
+    let mut r = Rig::with(options.clone());
+    r.down(ALT);
+    assert!(r.down(F5), "Alt with the key belongs to the program");
+    assert!(r.up(F5));
+
+    for field in [Field::Password, Field::Ignored] {
+        let mut r = Rig::with(options.clone());
+        r.session.engine_mut().focus(field);
+        assert!(r.down(F5), "{field:?}");
+        assert!(r.up(F5));
+    }
+
+    let mut r = Rig::with(options);
+    r.session.engine_mut().toggle_pause();
+    assert!(r.down(F5));
+    assert!(r.up(F5));
 }

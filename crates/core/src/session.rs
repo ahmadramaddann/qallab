@@ -1,7 +1,7 @@
 //! Joins the engine to the key gate: what the keyboard hook does with each key,
 //! and what the other threads are asked to do.
 //!
-//! Every job carries a ticket. A click, a change of window or the time limit
+//! Every job carries a ticket. A click, a change of window or a time limit
 //! moves the ticket on, so a job that finishes late can no longer type.
 
 use crate::engine::{Action, Engine, LayoutId, Query, Replacement};
@@ -49,16 +49,23 @@ pub struct Session {
     gate: Gate,
     ticket: u64,
     busy: bool,
+    /// The job was given up and the held keys are being sent on.
+    releasing: bool,
     query: Option<Query>,
 }
 
 impl Session {
+    /// A job that keeps keys waiting this long is given up while there is
+    /// still time to send them on ahead of newer ones.
+    pub const GIVE_UP_MS: u64 = 350;
+
     pub fn new(engine: Engine) -> Self {
         Self {
             engine,
             gate: Gate::new(),
             ticket: 0,
             busy: false,
+            releasing: false,
             query: None,
         }
     }
@@ -123,18 +130,21 @@ impl Session {
             .engine
             .key(k)
             .map(|action| self.start(action, k.time_ms));
-        (Verdict::Pass, job)
+        let verdict = if self.engine.consumed() {
+            Verdict::Hold
+        } else {
+            Verdict::Pass
+        };
+        (verdict, job)
     }
 
     /// A click, a change of window or anything else that makes the remembered
     /// text unreliable. Cancels a job and sends on whatever was held.
     pub fn interrupt(&mut self, now_ms: u64) -> Option<Job> {
-        self.engine.reset();
-        self.query = None;
+        self.cancel();
         if !self.busy {
             return None;
         }
-        self.ticket += 1;
         self.finish(now_ms)
     }
 
@@ -185,14 +195,23 @@ impl Session {
         }
     }
 
-    /// Call often while a job is running: releases the keyboard once the time
+    /// Call often while a job is running: releases the keyboard when a time
     /// limit has passed.
     pub fn tick(&mut self, now_ms: u64) -> Option<Job> {
-        if !self.busy || !self.gate.expired(now_ms) {
+        if !self.busy {
             return None;
         }
-        let held = self.give_up();
-        (!held.is_empty()).then(|| self.job(now_ms, Work::Replay(held)))
+        if self.gate.expired(now_ms) {
+            let held = self.give_up();
+            return (!held.is_empty()).then(|| self.job(now_ms, Work::Replay(held)));
+        }
+        if !self.releasing && self.gate.kept_waiting(Self::GIVE_UP_MS, now_ms) {
+            // The gate stays closed, so newer keys queue behind these.
+            self.releasing = true;
+            self.cancel();
+            return self.finish(now_ms);
+        }
+        None
     }
 
     fn current(&self, ticket: u64) -> bool {
@@ -212,6 +231,7 @@ impl Session {
         };
         self.ticket += 1;
         self.busy = true;
+        self.releasing = false;
         self.gate.close(now_ms);
         self.job(now_ms, work)
     }
@@ -232,16 +252,21 @@ impl Session {
         let held = self.gate.drain();
         self.gate.open();
         self.busy = false;
+        self.cancel();
+        held
+    }
+
+    /// Makes any job still running too late to type.
+    fn cancel(&mut self) {
+        self.engine.reset();
         self.query = None;
         self.ticket += 1;
-        self.engine.reset();
-        held
     }
 
     fn job(&self, now_ms: u64, work: Work) -> Job {
         Job {
             ticket: self.ticket,
-            deadline_ms: now_ms + Gate::LIMIT_MS,
+            deadline_ms: self.gate.deadline().unwrap_or(now_ms + Gate::LIMIT_MS),
             work,
         }
     }

@@ -59,6 +59,7 @@ d, date = {date}
 - تحويل التحديد قد ينسخه لحظة ثم يعيد الحافظة كما كانت؛ وإن كانت حافظة ويندوز السحابية مفعّلة فقد يزامن البرنامجُ الأصلي نسختَه.
 - عند تحويل نص محدد من العربية إلى الإنجليزية تُقرأ «لا» مفتاح `b`، إذ لا يُعرف من النص وحده هل كانت `gh`. أما تحويل آخر كلمة فدقيق دائمًا.
 - التصحيح التلقائي واقتراحات شريط العنوان قد تغيّر النص أثناء العمل.
+- في Excel وما يشبهه لا يُحوَّل تحديدٌ من عدة أسطر. وفي جداول المتصفح (مثل Google Sheets) لا يستطيع قلّاب أن يعرفها، فلا تحوّل فيها تحديدًا من عدة أسطر.
 
 </div>
 
@@ -110,6 +111,9 @@ in. Names work in either layout. Ideas: [`suggestions/common.txt`](suggestions/c
 - Converting a selection from Arabic to English reads لا as the `b` key, since text alone
   cannot say whether it was `gh`. Fixing the last word is always exact.
 - Autocorrect and address-bar suggestions can change text underneath it.
+- In Excel, LibreOffice and WPS a selection of several lines is left alone, because a line
+  break would leave the cell. Web spreadsheets such as Google Sheets cannot be told apart
+  from other pages: do not convert a multi-line selection there.
 
 ### Build it yourself
 

@@ -213,3 +213,16 @@ fn the_published_suggestions_all_parse() {
     let names: Vec<&str> = list.iter().map(|s| s.names[0].as_str()).collect();
     assert_eq!(names, ["سلام", "جزاك", "بسم", "d", "t"]);
 }
+
+/// لا in a name can be typed with its own key, or as ل then ا.
+#[test]
+fn an_arabic_name_matches_however_lam_alef_was_typed() {
+    for layout in [US, AR] {
+        for keys in ["=sghl ", "=sbl "] {
+            let mut d = desk("سلام = x\n");
+            d.set_layout(layout);
+            d.type_keys(keys);
+            assert_eq!(d.text, "x ", "{keys} {layout:?}");
+        }
+    }
+}

@@ -71,6 +71,7 @@ pub fn shifted(scan: u16) -> Stroke {
 
 fn common(table: &mut KeyTable) {
     table.set(stroke(0x39), " ");
+    table.set(shifted(0x39), " ");
     table.set(stroke(0x56), "\\");
     table.set(
         Stroke {

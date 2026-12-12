@@ -1,7 +1,7 @@
 //! Deciding what to do with each key. Nothing here touches the computer: it
 //! takes events and returns at most one action.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::fmt;
 
 use crate::convert::{Direction, convert_strokes, convert_text, direction};
@@ -42,6 +42,8 @@ pub enum Field {
     /// A program the user asked Qallab to leave alone.
     Ignored,
     Terminal,
+    /// A spreadsheet, where a line break typed into a cell leaves the cell.
+    Spreadsheet,
 }
 
 /// Erase this many characters, then type the text.
@@ -147,6 +149,10 @@ pub struct Engine {
     word: Word,
     /// Keys that are down.
     held: HashSet<(u16, bool)>,
+    /// Keys Qallab kept for itself and that are still down.
+    taken: HashSet<(u16, bool)>,
+    /// The last key given to [`Engine::key`] was one of those.
+    consumed: bool,
     /// The invented Ctrl that precedes AltGr is down.
     altgr_ctrl: bool,
     altgr: bool,
@@ -172,6 +178,8 @@ impl Engine {
             gestures,
             word: Word::default(),
             held: HashSet::new(),
+            taken: HashSet::new(),
+            consumed: false,
             altgr_ctrl: false,
             altgr: false,
             last_typed_ms: None,
@@ -213,6 +221,7 @@ impl Engine {
     /// when releases may have been missed (lock screen, sleep).
     pub fn release_all(&mut self) {
         self.held.clear();
+        self.taken.clear();
         self.altgr_ctrl = false;
         self.altgr = false;
         self.gestures.release_all();
@@ -224,6 +233,12 @@ impl Engine {
         if matches!(field, Field::Password | Field::Ignored) {
             self.forget();
         }
+    }
+
+    /// Whether the last key given to [`key`](Self::key) is Qallab's own, so
+    /// that the program being typed in must not receive it.
+    pub fn consumed(&self) -> bool {
+        self.consumed
     }
 
     pub fn toggle_pause(&mut self) -> bool {
@@ -243,11 +258,10 @@ impl Engine {
             return None;
         }
         let layouts = self.layouts.as_ref()?;
-        let wanted: Vec<u16> = query.name.iter().map(|stroke| stroke.scan).collect();
         let named = |name: &String| {
             [&layouts.a.1, &layouts.b.1]
                 .iter()
-                .any(|table| scans_of(name, table).is_some_and(|scans| scans == wanted))
+                .any(|table| spells(&query.name, name, table))
         };
         let shortcut = list.iter().find(|s| s.names.iter().any(named))?;
         let mut text = fill(&shortcut.text, now);
@@ -273,12 +287,15 @@ impl Engine {
     /// Converts the selected text the engine asked for, to be typed over the
     /// selection. The direction comes from which script most of it is in.
     pub fn selection(&mut self, text: &str) -> Option<Action> {
-        if !std::mem::take(&mut self.selection_asked) || self.paused || self.field != Field::Normal
-        {
+        if !std::mem::take(&mut self.selection_asked) || self.paused || !self.may_select() {
             return None;
         }
         let text = text.replace("\r\n", "\n").replace('\r', "\n");
         if text.chars().count() > MAX_SELECTION_CHARS {
+            return None;
+        }
+        // Typing a line break into a cell leaves the cell.
+        if self.field == Field::Spreadsheet && text.contains('\n') {
             return None;
         }
         let layouts = self.layouts.as_ref()?;
@@ -300,8 +317,15 @@ impl Engine {
         }))
     }
 
-    /// Takes one key event. The program being typed in receives the key too.
+    /// Takes one key event. The program being typed in receives the key too,
+    /// unless [`consumed`](Self::consumed) says otherwise.
     pub fn key(&mut self, k: KeyInput) -> Option<Action> {
+        // A key that was taken stays taken until it is released.
+        self.consumed = if k.down {
+            self.taken.contains(&k.id())
+        } else {
+            self.taken.remove(&k.id())
+        };
         if self
             .last_typed_ms
             .is_some_and(|at| k.time_ms.saturating_sub(at) > IDLE_MS)
@@ -346,9 +370,13 @@ impl Engine {
     /// A key other than a modifier went down.
     fn pressed(&mut self, k: KeyInput, repeat: bool, gesture: Option<Gesture>) -> Option<Action> {
         if self.is_pause_hotkey(k) {
+            self.take(k);
             return (!repeat).then(|| Action::Paused(self.toggle_pause()));
         }
         if matches!(self.options.trigger, Trigger::Key(s) if s == k.scan) && !k.extended {
+            if gesture.is_some_and(|g| self.wants(g)) {
+                self.take(k);
+            }
             return gesture.and_then(|g| self.act(g));
         }
         if self.paused || k.scan == scan::CAPS_LOCK {
@@ -373,6 +401,20 @@ impl Engine {
             return None;
         }
         self.type_key(k)
+    }
+
+    fn take(&mut self, k: KeyInput) {
+        self.taken.insert(k.id());
+        self.consumed = true;
+    }
+
+    /// Whether a gesture made here is meant for Qallab.
+    fn wants(&self, gesture: Gesture) -> bool {
+        !self.paused
+            && match gesture {
+                Gesture::FixWord => self.may_type(),
+                Gesture::FixSelection => self.may_select(),
+            }
     }
 
     fn type_key(&mut self, k: KeyInput) -> Option<Action> {
@@ -427,7 +469,7 @@ impl Engine {
         match gesture {
             Gesture::FixWord => self.fix_word(),
             Gesture::FixSelection => {
-                self.selection_wanted = self.field == Field::Normal;
+                self.selection_wanted = self.may_select();
                 None
             }
         }
@@ -440,7 +482,7 @@ impl Engine {
             return None;
         }
         self.selection_wanted = false;
-        self.selection_asked = self.field == Field::Normal && !self.paused;
+        self.selection_asked = self.may_select() && !self.paused;
         self.selection_asked.then_some(Action::ReadSelection)
     }
 
@@ -525,7 +567,15 @@ impl Engine {
 
     /// Whether this is a place where replacing text is allowed.
     fn may_type(&self) -> bool {
-        matches!(self.field, Field::Normal | Field::Terminal)
+        matches!(
+            self.field,
+            Field::Normal | Field::Terminal | Field::Spreadsheet
+        )
+    }
+
+    /// Whether typing here replaces a selection.
+    fn may_select(&self) -> bool {
+        matches!(self.field, Field::Normal | Field::Spreadsheet)
     }
 
     fn forget(&mut self) {
@@ -537,16 +587,29 @@ impl Engine {
     }
 }
 
-/// The scan codes that type `name` in this layout, ignoring Shift.
-fn scans_of(name: &str, table: &KeyTable) -> Option<Vec<u16>> {
-    let mut scans = Vec::new();
-    let mut rest = name;
-    while !rest.is_empty() {
-        let (stroke, len) = table.stroke_for(rest)?;
-        scans.push(stroke.scan);
-        rest = &rest[len..];
+/// Whether these keys type `name` in this layout, ignoring Shift. Every way of
+/// splitting the name is followed, so that لا matches its own key as well as ل
+/// then ا.
+fn spells(keys: &[Stroke], name: &str, table: &KeyTable) -> bool {
+    // How far into the name the keys so far can have got.
+    let mut reached = BTreeSet::from([0]);
+    for key in keys {
+        let mut next = BTreeSet::new();
+        for (shift, altgr) in [(false, false), (true, false), (false, true), (true, true)] {
+            let stroke = Stroke {
+                scan: key.scan,
+                shift,
+                caps: false,
+                altgr,
+            };
+            if let KeyOut::Text(text) = table.get(stroke) {
+                let further = reached.iter().filter(|&&at| name[at..].starts_with(text));
+                next.extend(further.map(|&at| at + text.len()));
+            }
+        }
+        reached = next;
     }
-    Some(scans)
+    reached.contains(&name.len())
 }
 
 /// Whether each character is removed by its own Backspace. Emoji and other

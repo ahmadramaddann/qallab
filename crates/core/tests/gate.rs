@@ -143,3 +143,53 @@ fn replayed_keys_are_held_again_after_a_new_action() {
     assert_eq!(gate.replayed(&replay[2]), Verdict::Hold);
     assert_eq!(gate.drain(), [down(B, 20), down(C, 30), up(C, 45)]);
 }
+
+#[test]
+fn a_release_waits_behind_held_presses() {
+    let mut gate = Gate::new();
+    gate.observe(&down(SHIFT, 0));
+    gate.close(100);
+    gate.observe(&down(A, 110));
+    assert_eq!(gate.observe(&up(SHIFT, 120)), Verdict::Hold);
+    assert_eq!(gate.drain(), [down(A, 110), up(SHIFT, 120)]);
+}
+
+#[test]
+fn a_release_waits_behind_keys_still_being_replayed() {
+    let mut gate = Gate::new();
+    gate.observe(&down(SHIFT, 0));
+    gate.close(100);
+    gate.observe(&down(A, 110));
+    gate.drain();
+    assert_eq!(gate.observe(&up(SHIFT, 120)), Verdict::Hold);
+}
+
+#[test]
+fn a_key_pressed_again_after_a_held_release_is_not_lost() {
+    let mut gate = Gate::new();
+    gate.observe(&down(SHIFT, 0));
+    gate.close(100);
+    let held = [down(A, 110), up(SHIFT, 120), down(SHIFT, 130)];
+    for event in &held {
+        assert_eq!(gate.observe(event), Verdict::Hold);
+    }
+    assert_eq!(gate.drain(), held);
+}
+
+#[test]
+fn closing_again_does_not_extend_the_wait_of_a_held_key() {
+    let mut gate = Gate::new();
+    gate.close(0);
+    gate.observe(&down(A, 10));
+    gate.close(400);
+    assert!(gate.expired(501));
+}
+
+#[test]
+fn closing_again_with_nothing_held_restarts_the_limit() {
+    let mut gate = Gate::new();
+    gate.close(0);
+    gate.close(400);
+    assert!(!gate.expired(900));
+    assert!(gate.expired(901));
+}

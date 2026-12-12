@@ -20,9 +20,10 @@ pub struct Gate {
     acting: bool,
     /// Keys the program currently believes are down.
     down: HashSet<(u16, bool)>,
-    /// Keys whose press is held or on its way back to the program.
-    pending: HashSet<(u16, bool)>,
+    /// Events waiting to be sent on, in the order they happened.
     held: Vec<KeyInput>,
+    /// Events handed out to be replayed and not yet back through the hook.
+    returning: Vec<KeyInput>,
     /// How many of `held` are replayed keys taken back, which go first.
     requeued: usize,
 }
@@ -42,16 +43,25 @@ impl Gate {
             return Verdict::Pass;
         }
         let id = k.id();
+        let waiting = self
+            .held
+            .iter()
+            .chain(&self.returning)
+            .any(|e| e.id() == id);
         if k.down {
-            if self.down.contains(&id) && !self.pending.contains(&id) {
+            if self.down.contains(&id) && !waiting {
                 // Auto-repeat of a key that is already down: drop it. Sent
                 // after the real release, it would leave the key stuck.
                 return Verdict::Hold;
             }
-            self.pending.insert(id);
-        } else if self.down.contains(&id) || !self.pending.contains(&id) {
-            self.deliver(k);
-            return Verdict::Pass;
+        } else {
+            // A release may pass only if it overtakes nothing: Shift let go
+            // ahead of a held letter would leave the letter in lower case.
+            let in_order = self.held.is_empty() && self.returning.is_empty();
+            if in_order || !(self.down.contains(&id) || waiting) {
+                self.deliver(k);
+                return Verdict::Pass;
+            }
         }
         self.held.push(*k);
         Verdict::Hold
@@ -59,10 +69,14 @@ impl Gate {
 
     /// One of the held keys, coming back through the hook.
     pub fn replayed(&mut self, k: &KeyInput) -> Verdict {
+        if let Some(at) = self
+            .returning
+            .iter()
+            .position(|e| e.id() == k.id() && e.down == k.down)
+        {
+            self.returning.remove(at);
+        }
         if self.acting && self.holding(k.time_ms) {
-            if k.down {
-                self.pending.insert(k.id());
-            }
             self.held.insert(self.requeued, *k);
             self.requeued += 1;
             return Verdict::Hold;
@@ -71,9 +85,12 @@ impl Gate {
         Verdict::Pass
     }
 
-    /// Starts holding, for at most [`LIMIT_MS`](Self::LIMIT_MS) from now.
+    /// Starts holding, for at most [`LIMIT_MS`](Self::LIMIT_MS) from now. If
+    /// keys are already waiting, their wait is not made longer.
     pub fn close(&mut self, now_ms: u64) {
-        self.closed_at = Some(now_ms);
+        if self.held.is_empty() && self.returning.is_empty() {
+            self.closed_at = Some(now_ms);
+        }
         self.acting = true;
         self.requeued = 0;
     }
@@ -82,6 +99,7 @@ impl Gate {
     pub fn drain(&mut self) -> Vec<KeyInput> {
         self.acting = false;
         self.requeued = 0;
+        self.returning.clone_from(&self.held);
         std::mem::take(&mut self.held)
     }
 
@@ -90,8 +108,8 @@ impl Gate {
         self.closed_at = None;
         self.acting = false;
         self.requeued = 0;
-        self.pending.clear();
         self.held.clear();
+        self.returning.clear();
     }
 
     /// Forgets which keys are down, for when releases may have been missed.
@@ -105,17 +123,28 @@ impl Gate {
             .is_some_and(|at| now_ms.saturating_sub(at) > Self::LIMIT_MS)
     }
 
+    /// Whether keys are held and the gate was closed more than `ms` ago.
+    pub fn kept_waiting(&self, ms: u64, now_ms: u64) -> bool {
+        !self.held.is_empty()
+            && self
+                .closed_at
+                .is_some_and(|at| now_ms.saturating_sub(at) > ms)
+    }
+
+    /// When the gate will open by itself, if it is closed.
+    pub fn deadline(&self) -> Option<u64> {
+        self.closed_at.map(|at| at + Self::LIMIT_MS)
+    }
+
     fn holding(&self, now_ms: u64) -> bool {
         self.closed_at.is_some() && !self.expired(now_ms)
     }
 
     fn deliver(&mut self, k: &KeyInput) {
-        let id = k.id();
         if k.down {
-            self.down.insert(id);
+            self.down.insert(k.id());
         } else {
-            self.down.remove(&id);
+            self.down.remove(&k.id());
         }
-        self.pending.remove(&id);
     }
 }

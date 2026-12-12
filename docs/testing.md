@@ -48,6 +48,7 @@ a fix → nothing lost or doubled.
 | `=d ` and an Arabic name in Notepad, Word, Outlook, WhatsApp | | |
 | Double Shift restores; nothing appears in Win+V history | | |
 | File saved by Notepad (and as UTF-16) still works | | |
+| `=سلام` expands whether لا is typed with its own key or as ل then ا | | |
 
 ### Safety
 
@@ -60,6 +61,11 @@ a fix → nothing lost or doubled.
 | Caps Lock on: fix erases correctly | | |
 | US-International: AltGr characters, also typed during a fix | | |
 | Pause with Ctrl+Shift+F12 and from the menu | | |
+| Ctrl+Shift+F12 in Word and Excel pauses **without** opening Print | | |
+| With Ctrl+Shift set as the layout switch hotkey: note whether pausing also switches layout | | |
+| `trigger = f5` in a browser: fixes the word **without** reloading the page | | |
+| Shift let go while a fix is being typed: the letters keep their case | | |
+| Two lines selected inside an Excel cell: nothing happens | | |
 
 ### Tray and installer
 
