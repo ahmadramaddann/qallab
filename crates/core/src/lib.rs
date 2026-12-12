@@ -3,6 +3,7 @@
 
 pub mod convert;
 pub mod engine;
+pub mod gate;
 pub mod gesture;
 pub mod keys;
 pub mod memory;
