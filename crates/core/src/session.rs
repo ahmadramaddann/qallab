@@ -67,6 +67,17 @@ impl Session {
         &mut self.engine
     }
 
+    /// Whether a job is running and keys may be held.
+    pub fn busy(&self) -> bool {
+        self.busy
+    }
+
+    /// Forgets which keys are down, for when releases may have been missed.
+    pub fn release_all(&mut self) {
+        self.engine.release_all();
+        self.gate.forget_down();
+    }
+
     /// The ticket of the only job still allowed to type.
     pub fn live(&self) -> u64 {
         self.ticket

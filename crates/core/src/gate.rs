@@ -94,6 +94,11 @@ impl Gate {
         self.held.clear();
     }
 
+    /// Forgets which keys are down, for when releases may have been missed.
+    pub fn forget_down(&mut self) {
+        self.down.clear();
+    }
+
     /// Whether the gate has been closed for too long and must be opened.
     pub fn expired(&self, now_ms: u64) -> bool {
         self.closed_at

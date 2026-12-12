@@ -321,3 +321,31 @@ fn no_key_is_left_stuck_when_released_during_a_fix() {
     r.run_all();
     assert!(r.held.is_empty(), "{:?}", r.held);
 }
+
+/// A release made on the lock screen or in an administrator window is never
+/// seen. Left alone, the next press of that key during a fix would be taken for
+/// auto-repeat and lost.
+#[test]
+fn release_all_forgets_releases_we_never_saw() {
+    let mut r = Rig::new();
+    r.down(0x1E);
+    r.held.clear();
+    r.session.release_all();
+    r.text.clear();
+    r.type_keys("lvpfh");
+    r.double_shift();
+    r.type_keys("a");
+    r.run_all();
+    assert_eq!(r.text, "مرحباش");
+}
+
+#[test]
+fn busy_only_while_a_job_runs() {
+    let mut r = Rig::new();
+    r.type_keys("lvpfh");
+    assert!(!r.session.busy());
+    r.double_shift();
+    assert!(r.session.busy());
+    r.run_all();
+    assert!(!r.session.busy());
+}
