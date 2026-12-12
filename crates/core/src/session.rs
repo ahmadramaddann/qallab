@@ -146,6 +146,15 @@ impl Session {
         self.finish(now_ms)
     }
 
+    /// The job with this ticket could not be carried out, so what the engine
+    /// remembers no longer matches what is on screen.
+    pub fn abandon(&mut self, ticket: u64, now_ms: u64) -> Option<Job> {
+        if !self.current(ticket) {
+            return None;
+        }
+        self.interrupt(now_ms)
+    }
+
     pub fn lookup_answer(
         &mut self,
         ticket: u64,

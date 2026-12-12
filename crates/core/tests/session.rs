@@ -349,3 +349,37 @@ fn busy_only_while_a_job_runs() {
     r.run_all();
     assert!(!r.session.busy());
 }
+
+/// Reporting a skipped replacement as done would leave the engine believing
+/// the screen had changed, and the next fix would erase the wrong amount.
+#[test]
+fn an_abandoned_job_forgets_the_word() {
+    let mut r = Rig::new();
+    r.type_keys("lvpfh");
+    r.double_shift();
+    r.type_keys("a");
+    let fix = r.pop();
+    let next = r.session.abandon(fix.ticket, r.time);
+    r.jobs.extend(next);
+    r.run_all();
+    assert_eq!(r.text, "lvpfha");
+    r.double_shift();
+    let again = r.pop();
+    assert!(
+        matches!(again.work, Work::Replace(ref x) if x.erase == 1),
+        "only what was typed after it: {again:?}"
+    );
+}
+
+#[test]
+fn abandoning_an_old_job_does_nothing() {
+    let mut r = Rig::new();
+    r.type_keys("lvpfh");
+    r.double_shift();
+    let fix = r.pop();
+    r.run(fix.clone());
+    assert_eq!(r.session.abandon(fix.ticket, r.time), None);
+    r.double_shift();
+    r.run_all();
+    assert_eq!(r.text, "lvpfh", "the word is still remembered");
+}

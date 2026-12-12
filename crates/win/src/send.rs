@@ -84,6 +84,103 @@ pub fn plan_replay(keys: &[KeyInput]) -> Vec<Out> {
         .collect()
 }
 
+/// Marks keys we type ourselves; the hook ignores them.
+pub const TAG_OWN: usize = 0x5141_4C31;
+/// Marks held keys sent on; the engine sees them and they are not held again.
+pub const TAG_REPLAY: usize = 0x5141_4C32;
+
+/// Ctrl+Insert: copy.
+pub fn plan_copy() -> [Out; 4] {
+    let key = |vk, extended, down| Out::Key {
+        vk,
+        scan: 0,
+        extended,
+        down,
+    };
+    [
+        key(VK_CONTROL, false, true),
+        key(VK_INSERT, true, true),
+        key(VK_INSERT, true, false),
+        key(VK_CONTROL, false, false),
+    ]
+}
+
+#[cfg(windows)]
+pub fn replace(replacement: &Replacement) {
+    send(&plan_replace(replacement), TAG_OWN);
+}
+
+#[cfg(windows)]
+pub fn replay(keys: &[KeyInput]) {
+    send(&plan_replay(keys), TAG_REPLAY);
+}
+
+/// Sends the events as one batch, so nothing typed can land among them.
+#[cfg(windows)]
+pub fn send(out: &[Out], tag: usize) {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
+        KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC, MapVirtualKeyW,
+        SendInput, VIRTUAL_KEY,
+    };
+
+    let inputs: Vec<INPUT> = out
+        .iter()
+        .map(|&event| {
+            let (vk, scan, mut flags, down) = match event {
+                Out::Unit { unit, down } => (0, unit, KEYEVENTF_UNICODE, down),
+                Out::Key {
+                    vk: 0,
+                    scan,
+                    extended,
+                    down,
+                } => {
+                    let ext = if extended {
+                        KEYEVENTF_EXTENDEDKEY
+                    } else {
+                        KEYBD_EVENT_FLAGS(0)
+                    };
+                    (0, scan, KEYEVENTF_SCANCODE | ext, down)
+                }
+                Out::Key {
+                    vk, extended, down, ..
+                } => {
+                    // Some programs read the scan code even for named keys.
+                    // SAFETY: no pointers are involved.
+                    let scan = unsafe { MapVirtualKeyW(u32::from(vk), MAPVK_VK_TO_VSC) } as u16;
+                    let ext = if extended {
+                        KEYEVENTF_EXTENDEDKEY
+                    } else {
+                        KEYBD_EVENT_FLAGS(0)
+                    };
+                    (vk, scan, ext, down)
+                }
+            };
+            if !down {
+                flags |= KEYEVENTF_KEYUP;
+            }
+            INPUT {
+                r#type: INPUT_KEYBOARD,
+                Anonymous: INPUT_0 {
+                    ki: KEYBDINPUT {
+                        wVk: VIRTUAL_KEY(vk),
+                        wScan: scan,
+                        dwFlags: flags,
+                        time: 0,
+                        dwExtraInfo: tag,
+                    },
+                },
+            }
+        })
+        .collect();
+    if !inputs.is_empty() {
+        // SAFETY: `inputs` is a valid array and the size is that of its items.
+        // Failure means an administrator window has the keyboard; there is
+        // nothing to do about it.
+        unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) };
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use qallab_core::engine::Replacement;

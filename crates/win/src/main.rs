@@ -8,13 +8,94 @@
 
 mod clipboard;
 mod focus;
+#[cfg(windows)]
+mod harden;
+#[cfg(windows)]
+mod hook;
 mod layouts;
 mod paths;
 mod selection;
 mod send;
 mod strings;
+#[cfg(windows)]
+mod tray;
+#[cfg(windows)]
+mod util;
+#[cfg(windows)]
+mod worker;
+
+/// The key tables the core tests use, checked here against Windows itself.
+#[cfg(all(test, windows))]
+#[path = "../../core/tests/common/mod.rs"]
+mod fixtures;
 
 #[cfg(not(windows))]
 fn main() {
     println!("Qallab runs on Windows only");
+}
+
+#[cfg(windows)]
+fn main() -> windows::core::Result<()> {
+    use std::sync::atomic::AtomicU64;
+    use std::sync::mpsc::channel;
+    use std::sync::{Arc, Mutex};
+    use std::thread;
+
+    use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
+    use windows::Win32::System::Threading::{CreateMutexW, GetCurrentThreadId};
+    use windows::Win32::UI::WindowsAndMessaging::{MSG, PM_NOREMOVE, PeekMessageW};
+    use windows::core::w;
+
+    harden::apply();
+
+    // One copy per signed-in user; the handle lives as long as the process.
+    // SAFETY: a constant name.
+    let _single = unsafe { CreateMutexW(None, false, w!(r"Local\Qallab")) }?;
+    // SAFETY: read straight after the call that set it.
+    if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
+        return Ok(());
+    }
+
+    // Create this thread's message queue before anyone posts to it.
+    let mut message = MSG::default();
+    // SAFETY: `message` is valid; nothing is removed.
+    let _ = unsafe { PeekMessageW(&mut message, None, 0, 0, PM_NOREMOVE) };
+
+    let (to_hook, from_others) = channel();
+    let sender = hook::HookSender {
+        messages: to_hook,
+        // SAFETY: no arguments.
+        thread: unsafe { GetCurrentThreadId() },
+    };
+    let (typist, typist_jobs) = channel();
+    let (worker, worker_jobs) = channel();
+    let (ready, tray_window) = channel();
+    let live = Arc::new(AtomicU64::new(0));
+    let ignore = Arc::new(Mutex::new(Vec::new()));
+
+    thread::spawn({
+        let (sender, live) = (sender.clone(), live.clone());
+        move || worker::typist(typist_jobs, sender, live)
+    });
+    thread::spawn({
+        let (sender, ignore) = (sender.clone(), ignore.clone());
+        move || worker::worker(worker_jobs, sender, ignore)
+    });
+    let tray = thread::spawn(move || tray::run(sender, ignore, ready));
+
+    // Without an icon there is no way to see or stop the program.
+    let Ok(tray_window) = tray_window.recv() else {
+        return Err(windows::core::Error::from_thread());
+    };
+    hook::run(
+        from_others,
+        hook::Links {
+            typist,
+            worker,
+            tray: tray_window,
+            live,
+        },
+    )?;
+    let _ = tray.join();
+    Ok(())
 }
