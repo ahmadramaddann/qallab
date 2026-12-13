@@ -1,4 +1,4 @@
-# Qallab paste history: design (draft 2026-12-13)
+# Qallab paste history: design (approved 2026-12-13)
 
 Addition to `2026-12-12-qallab-windows-design.md`. Everything there still applies.
 
@@ -61,18 +61,20 @@ held. Each press moves one step back in the history (newest first):
 ## History
 
 - Qallab listens for clipboard changes and keeps **text only**, newest first.
-- *Builder's call, to confirm:* up to 20 items; 5,000 characters each (longer copies are
-  not kept); copying the same text again moves it to the top.
+- Up to 20 items; 5,000 characters each (longer copies are not kept); copying the same
+  text again moves it to the top.
 - Not recorded: copies marked `ExcludeClipboardContentFromMonitorProcessing` or
   `CanIncludeInClipboardHistory = 0` (what password managers set), copies made while
   focus is in a password field or an ignored program, and Qallab's own clipboard use.
-- *Builder's call, to confirm:* the history is emptied on pause, lock, sleep and exit.
-  Tray menu gains "Clear paste history". `paste-history-size = 0` turns the feature off.
+- The history is emptied only when Qallab exits or restarts, or by "Clear paste history"
+  in the tray menu. It survives pause, lock and sleep (author's choice). While paused,
+  nothing new is recorded and the keys do nothing.
+- On by default; `paste-history-size = 0` turns the feature off.
 - Its `Debug` output shows only counts, never text.
 
 ## Line breaks
 
-*Builder's call, to confirm:* a line break is sent as Shift+Enter, which is a new line
+A line break is sent as Shift+Enter, which is a new line
 in Notepad, Word, browsers and chat programs (where plain Enter sends). Each line break
 counts as one character when erasing. In terminal windows, items with a line break are
 not typed at all.
