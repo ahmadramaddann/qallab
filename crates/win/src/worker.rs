@@ -65,6 +65,9 @@ pub fn typist(jobs: Receiver<TypistJob>, hook: HookSender, live: Arc<AtomicU64>)
                 }
                 hook.send(ToHook::Done { ticket });
             }
+            // Typed from Task P3 on. Until then nothing records a copy, so
+            // there is nothing to paste.
+            Work::Paste { .. } => hook.send(ToHook::Abandon { ticket }),
             // Held keys are sent even when out of date: they must not be lost.
             Work::Replay(keys) => {
                 send::replay(&keys);

@@ -3,7 +3,7 @@
 mod common;
 
 use common::{ALT, CTRL, Desk, ENTER, ESC, SHIFT, V};
-use qallab_core::engine::{Field, Hotkey, Options, PasteKeys};
+use qallab_core::engine::{Action, Field, Hotkey, Options, PasteKeys};
 
 /// An editor after these were copied, oldest first.
 fn copied(items: &[&str]) -> Desk {
@@ -136,7 +136,7 @@ fn password_field_does_nothing() {
 
 #[test]
 fn copy_in_password_field_is_not_recorded() {
-    for field in [Field::Password, Field::Ignored, Field::Pending] {
+    for field in [Field::Password, Field::Ignored] {
         let mut d = copied(&["A"]);
         d.focus(field);
         d.copy("secret");
@@ -375,6 +375,78 @@ fn a_changed_paste_key_works() {
 fn debug_hides_history() {
     let mut d = copied(&["secret-phrase"]);
     paste(&mut d);
+    d.focus(Field::Pending);
+    d.copy("secret-waiting");
     let shown = format!("{:?} {:?}", d.engine, d.actions);
     assert!(!shown.contains("secret"), "{shown}");
+}
+
+#[test]
+fn the_paste_keys_answer_with_a_paste() {
+    let mut d = copied(&["A"]);
+    d.hold(&[CTRL, ALT]);
+    d.tap(V);
+    d.tap(ESC);
+    assert!(
+        matches!(d.actions[..], [Action::Paste(_), Action::Paste(_)]),
+        "{:?}",
+        d.actions
+    );
+}
+
+/// A copy made from a button or menu can arrive before the click that made it
+/// has been looked at.
+#[test]
+fn a_copy_waits_for_the_field() {
+    for (field, expected) in [
+        (Field::Normal, "B"),
+        (Field::Terminal, "B"),
+        (Field::Spreadsheet, "B"),
+        (Field::Password, "A"),
+        (Field::Ignored, "A"),
+    ] {
+        let mut d = copied(&["A"]);
+        d.focus(Field::Pending);
+        d.copy("B");
+        d.click(); // a closing menu, for one
+        d.focus(Field::Pending);
+        d.focus(field);
+        d.focus(Field::Normal);
+        paste(&mut d);
+        assert_eq!(d.text, expected, "{field:?}");
+    }
+}
+
+#[test]
+fn only_the_newest_waiting_copy_is_kept() {
+    let mut d = Desk::new();
+    d.focus(Field::Pending);
+    d.copy("first");
+    d.copy("second");
+    d.focus(Field::Normal);
+    d.hold(&[CTRL, ALT]);
+    d.tap(V);
+    d.tap(V);
+    assert_eq!(d.text, "second");
+}
+
+#[test]
+fn a_dropped_waiting_copy_is_not_recorded() {
+    let drops: [fn(&mut Desk); 3] = [
+        |d| d.engine.drop_waiting_copy(),
+        |d| {
+            d.engine.toggle_pause();
+            d.engine.toggle_pause();
+        },
+        |d| d.engine.clear_clips(),
+    ];
+    for drop_it in drops {
+        let mut d = Desk::new();
+        d.focus(Field::Pending);
+        d.copy("A");
+        drop_it(&mut d);
+        d.focus(Field::Normal);
+        paste(&mut d);
+        assert_eq!(d.text, "");
+    }
 }

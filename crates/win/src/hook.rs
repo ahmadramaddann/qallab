@@ -311,7 +311,7 @@ impl State {
         if let Some(job) = job {
             match job.work {
                 Work::Paused(paused) => self.show_paused(paused),
-                Work::Replace(_) | Work::Replay(_) => {
+                Work::Replace(_) | Work::Paste { .. } | Work::Replay(_) => {
                     let window = util::foreground();
                     let _ = self.links.typist.send(TypistJob { job, window });
                 }

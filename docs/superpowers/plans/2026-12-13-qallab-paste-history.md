@@ -147,8 +147,9 @@ The word fix starts after Shift is let go. A paste starts while Ctrl and Alt are
 // engine.rs: the paste keys and Esc answer with this instead of Action::Replace
 Action::Paste(Replacement)
 // gate.rs
-/// Ctrl, Alt and Shift keys the program believes are down. They now count as
-/// up for the program and are remembered as lifted.
+/// Ctrl, Alt and Shift keys held on the keyboard: those the program believes
+/// are down, and those lifted before (a cancelled job may not have released
+/// them). They now count as up for the program and are remembered as lifted.
 pub fn lift(&mut self) -> Vec<KeyInput>;          // releases, Alt first
 /// The lifted keys that are still held, as presses, and forgets them.
 pub fn restore_lifted(&mut self) -> Vec<KeyInput>;
@@ -210,7 +211,7 @@ pub fn read_copied() -> Option<String>;       // on WM_CLIPBOARDUPDATE
 ```
 - `read_copied` returns `None` when any of these formats is present: `ExcludeClipboardContentFromMonitorProcessing`, `Clipboard Viewer Ignore`, `CanIncludeInClipboardHistory` holding 0; when there is no `CF_UNICODETEXT`; when the data is over 5,000 characters (check size before copying the text); or while Qallab's own snapshot/restore from v1 Task 12 is in progress (an atomic flag set by `snapshot` and cleared after `restore`).
 - The text goes to the hook thread (thread message carrying a boxed `String`), which calls `engine.copied`.
-- Hook: swallowing consumed keys already works (`Session::key` returns `Hold`). Add: call `drop_waiting_copy` on a mouse button press and on `EVENT_SYSTEM_FOREGROUND`. While keys are lifted, `GetAsyncKeyState` reports them as up, so the foreground handler must not call `release_all` then.
+- Hook: swallowing consumed keys already works (`Session::key` returns `Hold`). Add: call `drop_waiting_copy` on a mouse button press and on `EVENT_SYSTEM_FOREGROUND`. While keys are lifted, `GetAsyncKeyState` reports them as up, so the foreground handler must not call `release_all` then. An administrator window, though, hides releases from the hook: when the new foreground window is elevated, forget the lifted keys (add `Session::forget_lifted`), or the next key would press Ctrl and Alt again and leave them stuck.
 - Typist, `Work::Paste`: if `lift` is not empty, first send the unassigned key `0xE8` down and up, so that letting go of Alt or Alt+Shift opens no menu and switches no layout, then the releases in `lift`. Then type in pieces of at most 100 characters. Before each piece, stop if `live` has moved on, the window has changed or the deadline has passed, and report `Abandon` (the sequence ends).
 - A swallowed paste key with nothing to type also needs `0xE8` once, for the same reason.
 - `\n` is already sent as Shift+Enter by `send::plan_replace`, and every other character as `KEYEVENTF_UNICODE`; `plan_paste` reuses it.

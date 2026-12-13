@@ -106,6 +106,9 @@ impl fmt::Debug for Restore {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
     Replace(Replacement),
+    /// A replacement asked for by a paste key or Esc, while Ctrl and Alt are
+    /// still held. It can be long.
+    Paste(Replacement),
     Lookup(Query),
     /// Read the selected text and pass it to [`Engine::selection`].
     ReadSelection,
@@ -153,6 +156,16 @@ enum Paste {
     Cycle,
     Add,
     AddLine,
+}
+
+/// A copy made before the field was known.
+struct Waiting(String);
+
+/// Copied text must never reach a log.
+impl fmt::Debug for Waiting {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Waiting").finish_non_exhaustive()
+    }
 }
 
 /// How far a paste sequence has got. It holds lengths, never text.
@@ -225,6 +238,7 @@ pub struct Engine {
     last_typed_ms: Option<u64>,
     restore: Option<Restore>,
     clips: Clips,
+    waiting: Option<Waiting>,
     /// The paste sequence in progress.
     paste: Option<Sequence>,
     /// Selection gesture made; waiting for Ctrl and Shift to be released.
@@ -255,6 +269,7 @@ impl Engine {
             last_typed_ms: None,
             restore: None,
             clips,
+            waiting: None,
             paste: None,
             selection_wanted: false,
             selection_asked: false,
@@ -307,7 +322,12 @@ impl Engine {
         self.field = field;
         self.paste = None;
         if matches!(field, Field::Password | Field::Ignored) {
+            self.waiting = None;
             self.forget();
+        } else if self.may_type()
+            && let Some(Waiting(text)) = self.waiting.take()
+        {
+            self.clips.add(&text);
         }
     }
 
@@ -320,6 +340,7 @@ impl Engine {
     pub fn toggle_pause(&mut self) -> bool {
         self.paused = !self.paused;
         self.paste = None;
+        self.waiting = None;
         self.forget();
         self.paused
     }
@@ -329,19 +350,46 @@ impl Engine {
     }
 
     /// Something was copied to the clipboard. It is kept only when the place in
-    /// use is one Qallab may type in.
+    /// use is one Qallab may type in; while that is not yet known, it waits.
     pub fn copied(&mut self, text: &str) {
         // What was pasted is no longer the newest copy's neighbour.
         self.paste = None;
-        if !self.paused && self.may_type() {
-            self.clips.add(text);
+        self.waiting = None;
+        if self.paused {
+            return;
         }
+        if self.may_type() {
+            self.clips.add(text);
+        } else if self.field == Field::Pending {
+            self.waiting = Some(Waiting(text.to_owned()));
+        }
+    }
+
+    /// Discards a copy still waiting for its field: the user has moved on.
+    pub fn drop_waiting_copy(&mut self) {
+        self.waiting = None;
     }
 
     /// Empties the paste history.
     pub fn clear_clips(&mut self) {
         self.paste = None;
+        self.waiting = None;
         self.clips.clear();
+    }
+
+    /// Whether this press would be kept for Qallab, so that the program never
+    /// receives it. Changes nothing.
+    pub fn would_take(&self, k: KeyInput) -> bool {
+        let trigger = matches!(self.options.trigger, Trigger::Key(s) if s == k.scan)
+            && !k.extended
+            && !self.paused
+            && self.may_type()
+            && !self.holds(Modifier::Alt);
+        self.taken.contains(&k.id())
+            || self.matches(self.options.pause, k)
+            || (self.paste_key(k).is_some() && self.may_paste())
+            || self.is_paste_undo(k)
+            || trigger
     }
 
     /// Answers a [`Query`]. Does nothing if anything has happened since it
@@ -590,7 +638,7 @@ impl Engine {
             sequence.total = 0;
             sequence.last = None;
         }
-        Some(Action::Replace(Replacement {
+        Some(Action::Paste(Replacement {
             erase,
             text,
             layout: None,
@@ -612,7 +660,7 @@ impl Engine {
         let total = self.paste.take()?.total;
         self.forget();
         (total > 0).then(|| {
-            Action::Replace(Replacement {
+            Action::Paste(Replacement {
                 erase: total,
                 text: String::new(),
                 layout: None,

@@ -25,6 +25,8 @@ struct Rig {
     time: u64,
     shortcuts: Vec<Shortcut>,
     selected: String,
+    /// Every key event the program received, as (code, down).
+    got: Vec<(u16, bool)>,
 }
 
 impl Rig {
@@ -44,6 +46,7 @@ impl Rig {
             time: 1000,
             shortcuts: parse_shortcuts("eml = x@y.z"),
             selected: String::new(),
+            got: Vec::new(),
         }
     }
 
@@ -68,8 +71,12 @@ impl Rig {
             return false;
         }
         let code = if k.extended { 0x100 + k.scan } else { k.scan };
+        self.got.push((code, k.down));
         if k.down {
-            self.held.push(code);
+            // A key is down or it is not: a second press does not stack.
+            if !self.held.contains(&code) {
+                self.held.push(code);
+            }
             let tables = layouts();
             let table = if self.layout == US {
                 &tables.a.1
@@ -128,6 +135,29 @@ impl Rig {
                     self.layout = r.layout.unwrap_or(self.layout);
                 }
                 self.session.done(ticket, self.time)
+            }
+            Work::Paste { replacement, lift } => {
+                if self.session.live() == ticket && self.time <= job.deadline_ms {
+                    for k in lift {
+                        assert!(!k.down, "lifting is letting go");
+                        let code = if k.extended { 0x100 + k.scan } else { k.scan };
+                        self.held.retain(|&h| h != code);
+                        self.got.push((code, false));
+                    }
+                    let modifiers = [CTRL, 0x11D, ALT, 0x138, 0x2A, 0x36];
+                    assert!(
+                        !self.held.iter().any(|h| modifiers.contains(h)),
+                        "typing while the program holds {:?}",
+                        self.held
+                    );
+                    for _ in 0..replacement.erase {
+                        assert!(self.text.pop().is_some(), "erased more than there was");
+                    }
+                    self.text.push_str(&replacement.text);
+                    self.session.done(ticket, self.time)
+                } else {
+                    self.session.abandon(ticket, self.time)
+                }
             }
             Work::Replay(keys) => {
                 for mut k in keys {
@@ -524,4 +554,222 @@ fn the_trigger_key_is_left_alone_when_qallab_is_not_acting() {
     r.session.engine_mut().toggle_pause();
     assert!(r.down(F5));
     assert!(r.up(F5));
+}
+
+const V: u16 = 0x2F;
+const C: u16 = 0x2E;
+const A_KEY: u16 = 0x1E;
+const ESC: u16 = 0x01;
+const ENTER: u16 = 0x1C;
+
+/// A rig with these copied, oldest first.
+fn copies(items: &[&str]) -> Rig {
+    let mut r = Rig::new();
+    for item in items {
+        r.session.engine_mut().copied(item);
+    }
+    r
+}
+
+/// Ctrl and Alt go down and V is pressed once.
+fn start_paste(r: &mut Rig) {
+    r.down(CTRL);
+    r.down(ALT);
+    r.press(V);
+}
+
+/// Nothing is left down in the program once the keyboard is let go.
+fn assert_nothing_stuck(r: &mut Rig) {
+    r.up(ALT);
+    r.up(CTRL);
+    r.up(scan::LSHIFT);
+    r.run_all();
+    assert_eq!(r.held, Vec::<u16>::new());
+}
+
+#[test]
+fn a_paste_lifts_the_modifiers_first() {
+    let mut r = copies(&["one"]);
+    start_paste(&mut r);
+    let job = r.pop();
+    let Work::Paste { lift, .. } = &job.work else {
+        panic!("not a paste job: {:?}", job.work);
+    };
+    let lifted: Vec<(u16, bool)> = lift.iter().map(|k| (k.scan, k.down)).collect();
+    assert_eq!(lifted, [(ALT, false), (CTRL, false)], "Alt first");
+    r.run(job);
+    assert_eq!(r.text, "one");
+    assert_nothing_stuck(&mut r);
+}
+
+#[test]
+fn cycling_goes_on_with_the_keys_held() {
+    let mut r = copies(&["A", "B", "C"]);
+    start_paste(&mut r);
+    r.run_all();
+    r.press(V);
+    r.run_all();
+    r.press(V);
+    r.run_all();
+    assert_eq!(r.text, "A");
+    assert_nothing_stuck(&mut r);
+}
+
+/// After a paste, Ctrl still held and C pressed must copy, not type "c".
+#[test]
+fn another_key_gets_the_modifiers_back_first() {
+    let mut r = copies(&["one"]);
+    start_paste(&mut r);
+    r.run_all();
+    r.up(ALT);
+    r.got.clear();
+    assert!(!r.down(C), "held until Ctrl is down again");
+    r.run_all();
+    assert_eq!(r.got, [(CTRL, true), (C, true)]);
+    assert_eq!(r.text, "one");
+    r.up(C);
+    assert_nothing_stuck(&mut r);
+}
+
+#[test]
+fn keys_behind_it_stay_in_order() {
+    let mut r = copies(&["one"]);
+    start_paste(&mut r);
+    r.press(C);
+    r.press(A_KEY);
+    r.up(CTRL);
+    r.got.clear();
+    r.run_all();
+    let presses: Vec<u16> = r.got.iter().filter(|e| e.1).map(|e| e.0).collect();
+    assert_eq!(
+        presses,
+        [CTRL, ALT, C, A_KEY],
+        "Ctrl and Alt, then C, then A"
+    );
+    let ctrl_up = r.got.iter().rposition(|&e| e == (CTRL, false)).unwrap();
+    let a_down = r.got.iter().position(|&e| e == (A_KEY, true)).unwrap();
+    assert!(a_down < ctrl_up, "Ctrl is let go where the user let it go");
+    assert_nothing_stuck(&mut r);
+}
+
+#[test]
+fn letting_go_of_a_lifted_key_leaves_nothing_down() {
+    let mut r = copies(&["one"]);
+    start_paste(&mut r);
+    r.run_all();
+    r.up(CTRL);
+    r.up(ALT);
+    r.got.clear();
+    assert!(r.down(C), "nothing to press again");
+    assert_eq!(r.got, [(C, true)]);
+}
+
+/// The paste keys and Esc are Qallab's own, so they bring nothing back.
+#[test]
+fn qallab_keys_do_not_bring_the_modifiers_back() {
+    let mut r = copies(&["A", "B"]);
+    r.down(scan::LSHIFT);
+    start_paste(&mut r);
+    r.run_all();
+    r.got.clear();
+    r.press(ENTER);
+    r.run_all();
+    r.press(ESC);
+    r.run_all();
+    assert_eq!(r.text, "");
+    assert!(r.got.iter().all(|e| !e.1), "{:?}", r.got);
+    assert_nothing_stuck(&mut r);
+}
+
+fn long_item() -> String {
+    "x".repeat(2_000)
+}
+
+#[test]
+fn a_long_item_is_not_given_up_early() {
+    let long = long_item();
+    let mut r = copies(&[&long]);
+    start_paste(&mut r);
+    r.press(A_KEY);
+    r.time += 3_000;
+    assert_eq!(r.session.tick(r.time), None, "still being typed");
+    r.run_all();
+    assert_eq!(r.text, long);
+    assert_nothing_stuck(&mut r);
+}
+
+#[test]
+fn a_press_during_a_long_item_replaces_it() {
+    let long = long_item();
+    let mut r = copies(&["old", &long]);
+    start_paste(&mut r);
+    r.press(V);
+    r.time += 3_000;
+    assert_eq!(r.session.tick(r.time), None);
+    r.run_all();
+    assert_eq!(r.text, "old");
+    assert_nothing_stuck(&mut r);
+}
+
+#[test]
+fn a_long_item_queued_behind_another_gets_its_own_time() {
+    let (older, newer) = ("y".repeat(2_000), long_item());
+    let mut r = copies(&[&older, &newer]);
+    start_paste(&mut r);
+    r.press(V);
+    let first = r.pop();
+    r.time += 6_000;
+    r.run(first);
+    let replay = r.pop();
+    r.run(replay); // the second V starts its job while keys still wait
+    r.time += 6_000;
+    r.run_all();
+    assert_eq!(r.text, older);
+    assert_nothing_stuck(&mut r);
+}
+
+/// Otherwise the second V would arrive after Ctrl and Alt and be typed.
+#[test]
+fn letting_go_during_a_long_item_does_not_type_a_v() {
+    let long = long_item();
+    let mut r = copies(&["old", &long]);
+    start_paste(&mut r);
+    r.press(V);
+    r.up(ALT);
+    r.up(CTRL);
+    r.run_all();
+    assert_eq!(r.text, "old");
+    assert_eq!(r.held, Vec::<u16>::new());
+}
+
+/// The cancelled job never sent its releases, so the program still has Ctrl and
+/// Alt down and the next paste must let go of them.
+#[test]
+fn keys_are_lifted_again_after_a_cancelled_paste() {
+    let mut r = copies(&["one"]);
+    start_paste(&mut r);
+    let cancelled = r.pop();
+    let job = r.session.interrupt(r.time);
+    r.jobs.extend(job);
+    r.run(cancelled);
+    r.press(V);
+    r.run_all();
+    assert_eq!(r.text, "one");
+    assert_nothing_stuck(&mut r);
+}
+
+#[test]
+fn a_click_during_a_long_item_releases_the_keys() {
+    let long = long_item();
+    let mut r = copies(&[&long]);
+    start_paste(&mut r);
+    let paste = r.pop();
+    r.press(A_KEY);
+    let job = r.session.interrupt(r.time);
+    r.jobs.extend(job);
+    r.run(paste);
+    r.run_all();
+    assert_eq!(r.text, "", "too late to type");
+    assert_nothing_stuck(&mut r);
+    assert!(r.down(A_KEY), "not held any more");
 }

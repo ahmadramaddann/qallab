@@ -351,7 +351,7 @@ impl Desk {
     pub fn apply(&mut self, action: Action) {
         self.actions.push(action.clone());
         match action {
-            Action::Replace(r) => {
+            Action::Replace(r) | Action::Paste(r) => {
                 // Typing over a selection removes it first.
                 if let Some(selected) = self.selected.take() {
                     self.text.truncate(self.text.len() - selected.len());

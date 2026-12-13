@@ -207,3 +207,50 @@ fn closing_again_with_nothing_held_restarts_the_limit() {
     assert!(!gate.expired(900));
     assert!(gate.expired(901));
 }
+
+const CTRL: u16 = 0x1D;
+const ALT: u16 = 0x38;
+
+#[test]
+fn lift_returns_alt_first() {
+    let mut gate = Gate::new();
+    for scan in [CTRL, SHIFT, ALT, A] {
+        gate.observe(&down(scan, 0));
+    }
+    let lifted: Vec<u16> = gate.lift().iter().map(|k| k.scan).collect();
+    assert_eq!(lifted, [ALT, SHIFT, CTRL]);
+    assert!(gate.has_lifted());
+    let again: Vec<u16> = gate.lift().iter().map(|k| k.scan).collect();
+    assert_eq!(again, lifted, "released again: the first may never be sent");
+    gate.forget_down();
+    assert!(!gate.has_lifted());
+}
+
+#[test]
+fn a_lifted_release_waits_behind_held_keys() {
+    let mut gate = Gate::new();
+    gate.observe(&down(CTRL, 0));
+    gate.close(10);
+    gate.lift();
+    gate.observe(&down(A, 20));
+    assert_eq!(gate.observe(&up(CTRL, 30)), Verdict::Hold);
+}
+
+#[test]
+fn extend_for_restarts_the_wait_with_keys_held() {
+    let mut gate = Gate::new();
+    gate.close(0);
+    gate.observe(&down(A, 10));
+    gate.extend_for(400, 3_000);
+    assert_eq!(gate.deadline(), Some(3_400));
+}
+
+/// A fix made right after a long paste gets the usual time, not the paste's.
+#[test]
+fn a_later_job_does_not_inherit_the_long_wait() {
+    let mut gate = Gate::new();
+    gate.close_for(0, 15_000);
+    gate.observe(&down(A, 10));
+    gate.close(2_000);
+    assert_eq!(gate.deadline(), Some(2_000 + Gate::LIMIT_MS));
+}

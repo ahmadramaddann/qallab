@@ -6,7 +6,7 @@
 
 use crate::engine::{Action, Engine, LayoutId, Query, Replacement};
 use crate::gate::{Gate, Verdict};
-use crate::keys::KeyInput;
+use crate::keys::{KeyInput, scan};
 use crate::shortcuts::{LocalTime, Shortcut};
 
 /// Where a key event came from.
@@ -25,6 +25,12 @@ pub enum Origin {
 pub enum Work {
     /// Type this, but only while [`Session::live`] is still the job's ticket.
     Replace(Replacement),
+    /// First send `lift`, the releases of keys still held, then type this in
+    /// pieces, only while [`Session::live`] is still the job's ticket.
+    Paste {
+        replacement: Replacement,
+        lift: Vec<KeyInput>,
+    },
     /// Send these keys on, then report [`Session::done`].
     Replay(Vec<KeyInput>),
     /// Read the shortcuts, then call [`Session::lookup_answer`].
@@ -58,6 +64,9 @@ impl Session {
     /// A job that keeps keys waiting this long is given up while there is
     /// still time to send them on ahead of newer ones.
     pub const GIVE_UP_MS: u64 = 350;
+
+    /// The extra time a paste gets for each character erased or typed.
+    const PASTE_MS_PER_CHAR: u64 = 3;
 
     pub fn new(engine: Engine) -> Self {
         Self {
@@ -122,6 +131,19 @@ impl Session {
                     return (Verdict::Hold, None);
                 }
             }
+        }
+        if self.owes_press(k, origin) {
+            self.gate.press_again(k);
+            // A replay on its way takes them when it is done; otherwise now.
+            let job = (!self.busy)
+                .then(|| {
+                    self.busy = true;
+                    self.releasing = false;
+                    self.ticket += 1;
+                    self.finish(k.time_ms)
+                })
+                .flatten();
+            return (Verdict::Hold, job);
         }
         if let Some(id) = layout {
             self.engine.set_layout(id);
@@ -205,7 +227,10 @@ impl Session {
             let held = self.give_up();
             return (!held.is_empty()).then(|| self.job(now_ms, Work::Replay(held)));
         }
-        if !self.releasing && self.gate.kept_waiting(Self::GIVE_UP_MS, now_ms) {
+        // As much sooner than the job's own limit as `GIVE_UP_MS` is.
+        let margin = Gate::LIMIT_MS - Self::GIVE_UP_MS;
+        let give_up_ms = self.gate.limit_ms().saturating_sub(margin);
+        if !self.releasing && self.gate.kept_waiting(give_up_ms, now_ms) {
             // The gate stays closed, so newer keys queue behind these.
             self.releasing = true;
             self.cancel();
@@ -214,15 +239,36 @@ impl Session {
         None
     }
 
+    /// Whether a key other than Qallab's own is about to reach the program
+    /// while it still believes the lifted keys are up.
+    fn owes_press(&self, k: KeyInput, origin: Origin) -> bool {
+        k.down
+            && k.modifier().is_none()
+            && k.scan != scan::ALTGR_CTRL
+            && self.gate.has_lifted()
+            // A replayed key with nothing to flush the queue passes as it is.
+            && (origin == Origin::Keyboard || self.busy)
+            && !self.engine.would_take(k)
+    }
+
     fn current(&self, ticket: u64) -> bool {
         self.busy && ticket == self.ticket
     }
 
     fn start(&mut self, action: Action, now_ms: u64) -> Job {
+        let mut limit_ms = None;
         let work = match action {
             // Nothing is replaced, so nothing needs holding.
             Action::Paused(paused) => return self.job(now_ms, Work::Paused(paused)),
             Action::Replace(replacement) => Work::Replace(replacement),
+            Action::Paste(replacement) => {
+                let characters = replacement.erase + replacement.text.chars().count();
+                limit_ms = Some(Gate::LIMIT_MS + Self::PASTE_MS_PER_CHAR * characters as u64);
+                Work::Paste {
+                    replacement,
+                    lift: self.gate.lift(),
+                }
+            }
             Action::Lookup(query) => {
                 self.query = Some(query);
                 Work::Lookup
@@ -232,7 +278,11 @@ impl Session {
         self.ticket += 1;
         self.busy = true;
         self.releasing = false;
-        self.gate.close(now_ms);
+        match limit_ms {
+            // Keys pressed meanwhile wait for the whole item.
+            Some(limit_ms) => self.gate.extend_for(now_ms, limit_ms),
+            None => self.gate.close(now_ms),
+        }
         self.job(now_ms, work)
     }
 
