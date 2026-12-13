@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-13-qallab-paste-history-design.md`, an addition to `docs/superpowers/specs/2026-12-12-qallab-windows-design.md`. Builds on `docs/superpowers/plans/2026-12-12-qallab-v1.md`.
 
-**Where it fits in v1:** Tasks P1 and P2 after v1 Task 7; Task P3 after v1 Task 13; v1 Task 14 Step 6 README adds the paste keys and their limits.
+**Where it fits in v1:** Tasks P1 and P2 after v1 Task 7; Tasks P2b and P3 after v1 Task 13; v1 Task 14 Step 6 README adds the paste keys and their limits. P1 and P2 are built. P2b was added on 2026-12-13, after reading the v1 code, which this plan was first written without. Until P3 lands, a build from this branch swallows the paste keys and types nothing.
 
 ## Global Constraints
 
@@ -22,6 +22,7 @@
 - Default keys: Ctrl+Alt+V cycle, Ctrl+Alt+Shift+V add, Ctrl+Alt+Shift+Enter add on a new line; all changeable.
 - A line break is typed as Shift+Enter and counts as one character when erasing; in `Terminal` fields, items containing a line break are skipped.
 - The clipboard's contents are never changed by pasting.
+- One exception to v1's "keys held at most 500 ms": while a pasted item is being typed, keys wait until it is finished, for at most 500 ms + 3 ms per character erased or typed. A click or change of window stops the typing and releases them.
 
 ## Review Focus
 
@@ -30,6 +31,9 @@
 3. A new copy during a sequence ends the sequence, so the next press does not erase the wrong text (P2 `copy_ends_sequence`).
 4. Text copied with Windows line endings (`\r\n`) erases exactly when cycled (P1 `crlf_becomes_one_char`, P2 `cycles_over_multiline_exactly`).
 5. Holding V down (auto-repeat) does not race through the history (P2 `held_v_repeats_do_nothing`).
+6. Nothing is typed or erased while the program believes Ctrl, Alt or Shift is down (P2b `a_paste_lifts_the_modifiers_first`).
+7. A paste key pressed again while a long item is being typed replaces that item once it is finished; it never appears twice (P2b `a_press_during_a_long_item_replaces_it`).
+8. A copy made with a mouse button or menu, before the focus is classified, is recorded; one that turns out to be from a password field or ignored program is not (P2b `a_copy_waits_for_the_field`).
 
 ---
 
@@ -128,26 +132,94 @@ In `tests/settings.rs`: `paste_keys_and_size_parse` (`paste-cycle = ctrl+alt+b`,
 - [ ] **Step 3: Implement** the rules above in `engine.rs`, `settings.rs`, `gate.rs`; `Desk` routes `consumed()` into `swallowed`.
 - [ ] **Step 4:** `cargo test -p qallab-core && cargo clippy --all-targets -- -D warnings` — PASS. Commit: `feat(core): paste history keys`.
 
+### Task P2b: What Windows needs from core
+
+Three gaps between this plan and the v1 code. Each is a decision, so it lives in `core` and is tested on Linux.
+
+**Files:** Modify `crates/core/src/{engine,session,gate}.rs`, `crates/core/tests/common/mod.rs`; Test `tests/session.rs`, `tests/gate.rs`, `tests/paste.rs`.
+
+#### 1. Keys still held while Qallab types
+
+The word fix starts after Shift is let go. A paste starts while Ctrl and Alt are down, so Backspace and the text would reach the program as shortcuts (delete a whole word, undo, open a menu). The held modifiers are lifted first, and **not** pressed again afterwards: the paste keys are swallowed, so the program does not need them. They are pressed again only if some other key is about to reach the program. This avoids guessing, after typing, whether the user has let go in the meantime.
+
+**Interfaces (Produces):**
+```rust
+// engine.rs: the paste keys and Esc answer with this instead of Action::Replace
+Action::Paste(Replacement)
+// gate.rs
+/// Ctrl, Alt and Shift keys the program believes are down. They now count as
+/// up for the program and are remembered as lifted.
+pub fn lift(&mut self) -> Vec<KeyInput>;          // releases, Alt first
+/// The lifted keys that are still held, as presses, and forgets them.
+pub fn restore_lifted(&mut self) -> Vec<KeyInput>;
+pub fn has_lifted(&self) -> bool;
+// session.rs
+Work::Paste { replacement: Replacement, lift: Vec<KeyInput> }
+```
+Rules:
+- A physical release of a lifted key removes it from the lifted keys and passes.
+- Before a press that is not a modifier and not consumed reaches the program (typed or replayed), hold it and answer `Work::Replay` with the restored modifiers followed by that key. The gate is closed for that job, so replayed keys behind it stay behind it.
+- `release_all` forgets the lifted keys. `interrupt` does not: they are still up for the program.
+
+#### 2. Long items
+
+Today a job with keys waiting is given up after `GIVE_UP_MS` (350 ms), and `close_for` does not lengthen a wait already running. So a second Ctrl+Alt+V pressed during a long item would abandon it, reset the sequence and type again after the partial or finished text.
+
+**Interfaces (Produces):**
+```rust
+// gate.rs
+/// Restarts the limit even when keys are already waiting.
+pub fn extend_for(&mut self, now_ms: u64, limit_ms: u64);
+```
+Rules:
+- A `Work::Paste` job closes the gate with `extend_for(now, 500 + 3 * (erase + characters))`; its `deadline_ms` follows.
+- While a paste job runs, `tick` does not give it up at `GIVE_UP_MS`; it gives up 150 ms before the job's own limit.
+- A paste press or Esc held by the gate runs, in order, after the item is finished. Esc then erases the whole sequence.
+
+#### 3. Copies that arrive before the field is known
+
+A click sets the field to `Pending` until the worker has classified it. A copy made by a button or menu item can arrive in between, and `copied` drops it.
+
+**Interfaces (Produces):**
+```rust
+// engine.rs
+pub fn drop_waiting_copy(&mut self);
+```
+Rules:
+- `copied` while `Pending` (and not paused) holds the text, one only, newest wins. It is not yet in the history.
+- `focus` with `Normal`, `Terminal` or `Spreadsheet` records it; `Password` or `Ignored` discards it; `Pending` keeps it.
+- `drop_waiting_copy` and pause discard it. `reset` alone does not: a closing menu raises focus events between the copy and the answer.
+- `Debug` never shows it.
+
+- [ ] **Step 1: Failing tests.** `tests/session.rs`: `a_paste_lifts_the_modifiers_first` (hold Ctrl+Alt, V; the job is `Work::Paste` and `lift` holds both, Alt first; the rig asserts no modifier is down in the program while it types); `cycling_goes_on_with_the_keys_held` (V, V, V replaces each time); `another_key_gets_the_modifiers_back_first` (keep Ctrl after a paste, press `0x2E`: the program receives Ctrl down, then C); `keys_behind_it_stay_in_order`; `letting_go_of_a_lifted_key_leaves_nothing_down`; `a_long_item_is_not_given_up_early` (advance 3,000 ms before running the job: it still types); `a_press_during_a_long_item_replaces_it`; `a_click_during_a_long_item_releases_the_keys`. `tests/gate.rs`: `lift_returns_alt_first`, `extend_for_restarts_the_wait_with_keys_held`. `tests/paste.rs`: `a_copy_waits_for_the_field` (`Pending`, copy, `Normal` → pasted; `Pending`, copy, `Password` → not), `a_dropped_waiting_copy_is_not_recorded`, and `debug_hides_history` also covers a waiting copy. `Desk::apply` treats `Action::Paste` like `Action::Replace`; the rig abandons a paste job run after its deadline, as the typist does.
+- [ ] **Step 2:** `cargo test -p qallab-core` — the new tests FAIL.
+- [ ] **Step 3: Implement** the rules above.
+- [ ] **Step 4:** `cargo test -p qallab-core && cargo clippy --all-targets -- -D warnings` — PASS. Commit: `feat(core): paste under held keys, long items, late copies`.
+
 ### Task P3: Paste history on Windows
 
-**Files:** Modify `crates/win/src/{clipboard,hook,worker,send,tray,strings}.rs`; Modify `docs/testing.md`.
+**Files:** Modify `crates/win/src/{clipboard,hook,worker,send,tray,strings,paths}.rs`; Modify `docs/testing.md`, `README.md`, `CHANGELOG.md`.
 
-**Interfaces (Consumes P2; Produces):**
+**Interfaces (Consumes P2 and P2b; Produces):**
 ```rust
+// send.rs
+pub fn plan_paste(lift: &[KeyInput], replacement: &Replacement) -> Vec<Out>;
 // clipboard.rs
 pub fn listen(window: isize);                  // AddClipboardFormatListener on the tray's message window
 pub fn read_copied() -> Option<String>;       // on WM_CLIPBOARDUPDATE
 ```
 - `read_copied` returns `None` when any of these formats is present: `ExcludeClipboardContentFromMonitorProcessing`, `Clipboard Viewer Ignore`, `CanIncludeInClipboardHistory` holding 0; when there is no `CF_UNICODETEXT`; when the data is over 5,000 characters (check size before copying the text); or while Qallab's own snapshot/restore from v1 Task 12 is in progress (an atomic flag set by `snapshot` and cleared after `restore`).
 - The text goes to the hook thread (thread message carrying a boxed `String`), which calls `engine.copied`.
-- Hook: when `engine.consumed()` is true, return 1 (swallow) for that event.
-- Worker: a `Replace` from a paste key is typed by `send::replace`; the hook thread closes the gate with `close_for(now, 500 + text chars)`.
-- `send::replace`: `\n` is sent as Shift+Enter (scan `0x1C`, tagged `TAG_OWN`); every other character as `KEYEVENTF_UNICODE`.
+- Hook: swallowing consumed keys already works (`Session::key` returns `Hold`). Add: call `drop_waiting_copy` on a mouse button press and on `EVENT_SYSTEM_FOREGROUND`. While keys are lifted, `GetAsyncKeyState` reports them as up, so the foreground handler must not call `release_all` then.
+- Typist, `Work::Paste`: if `lift` is not empty, first send the unassigned key `0xE8` down and up, so that letting go of Alt or Alt+Shift opens no menu and switches no layout, then the releases in `lift`. Then type in pieces of at most 100 characters. Before each piece, stop if `live` has moved on, the window has changed or the deadline has passed, and report `Abandon` (the sequence ends).
+- A swallowed paste key with nothing to type also needs `0xE8` once, for the same reason.
+- `\n` is already sent as Shift+Enter by `send::plan_replace`, and every other character as `KEYEVENTF_UNICODE`; `plan_paste` reuses it.
+- `paths.rs`: the settings example lists `paste-cycle`, `paste-add`, `paste-add-line` and `paste-history-size`.
 - Tray: item «مسح سجل اللصق» / "Clear paste history" posts `clear_clips` to the hook thread; hidden when `paste-history-size = 0`.
 
-- [ ] **Step 1: Failing test:** in `strings.rs`, the existing "every menu item has Arabic and English text" test covers the new item; add a Windows test that `read_copied` returns `None` after setting `CF_UNICODETEXT` together with a registered `ExcludeClipboardContentFromMonitorProcessing` format, and `Some` without it.
+- [ ] **Step 1: Failing tests:** `plan_paste` puts `0xE8`, then the releases, then the text, and presses nothing back; in `strings.rs`, the existing "every menu item has Arabic and English text" test covers the new item; add a Windows test that `read_copied` returns `None` after setting `CF_UNICODETEXT` together with a registered `ExcludeClipboardContentFromMonitorProcessing` format, and `Some` without it.
 - [ ] **Step 2:** `cargo check --target x86_64-pc-windows-gnu` and CI — the new test FAILS on Windows.
 - [ ] **Step 3: Implement** the above.
 - [ ] **Step 4:** CI passes.
-- [ ] **Step 5: Author's manual test** on Windows 10 and 11, recorded in `docs/testing.md`: copy three lines, then cycle, add and add-line in Notepad, Word (with `paste-cycle` remapped; then confirm Ctrl+Alt+V Paste Special works with `paste-history-size = 0`), Excel cell, Edge and Chrome forms; a two-line item in WhatsApp does not send; a two-line item in Windows Terminal is skipped; a copy from a password manager (e.g. KeePassXC, Bitwarden) never appears; lock and unlock, history still there; Win+V shows nothing new from Qallab; the clipboard holds the same item before and after a paste.
+- [ ] **Step 5: Author's manual test** on Windows 10 and 11, recorded in `docs/testing.md`: copy three lines, then cycle, add and add-line in Notepad, Word (with `paste-cycle` remapped; then confirm Ctrl+Alt+V Paste Special works with `paste-history-size = 0`), Excel cell, Edge and Chrome forms; a two-line item in WhatsApp does not send; a two-line item in Windows Terminal is skipped; a copy from a password manager (e.g. KeePassXC, Bitwarden) never appears; lock and unlock, history still there; Win+V shows nothing new from Qallab; the clipboard holds the same item before and after a paste. Also: cycling with Ctrl+Alt held deletes no extra words, undoes nothing and opens no menu; after a paste, keep Ctrl held and press C: it copies; with Alt+Shift as the layout hotkey, add mode does not switch layout; a 5,000-character item with V pressed again is replaced once; a click while it is typing stops it; a copy made from a right-click menu, a toolbar button and a web page "copy" button appears; Arabic with tashkeel cycles without erasing too much or too little.
 - [ ] **Step 6:** Commit: `feat(win): paste history`.
