@@ -40,6 +40,7 @@ impl Clips {
             ['\r', '\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}'],
             "\n",
         );
+        let text = without_trailing_breaks(&text);
         // Typed into a terminal, other control characters act as commands.
         let unsafe_to_type = |c: char| c.is_control() && c != '\n' && c != '\t';
         if self.max == 0
@@ -49,8 +50,8 @@ impl Clips {
         {
             return false;
         }
-        self.items.retain(|item| *item != text);
-        self.items.push_front(text);
+        self.items.retain(|item| item != text);
+        self.items.push_front(text.to_owned());
         self.items.truncate(self.max);
         true
     }
@@ -76,5 +77,16 @@ impl Clips {
     pub fn set_max(&mut self, max: usize) {
         self.max = max.min(Self::MAX_ITEMS);
         self.items.truncate(self.max);
+    }
+}
+
+/// The text without the blank end that holds a line break: a copied whole line
+/// ends in one, and typing it would run the line or send it.
+fn without_trailing_breaks(text: &str) -> &str {
+    let kept = text.trim_end().len();
+    if text[kept..].contains('\n') {
+        &text[..kept]
+    } else {
+        text
     }
 }

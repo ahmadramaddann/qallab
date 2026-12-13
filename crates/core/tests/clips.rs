@@ -130,3 +130,18 @@ fn debug_hides_text() {
     );
     assert!(shown.contains('2'), "{shown}");
 }
+
+/// A copied whole line ends in a line break, which would run it in a terminal
+/// or send it from a box where Enter sends.
+#[test]
+fn trailing_line_breaks_are_dropped() {
+    let mut clips = Clips::new(20);
+    for copy in ["ls\n", "ls\r\n\r\n", "ls\n    ", "ls\n\t\n"] {
+        assert!(clips.add(copy), "{copy:?}");
+        assert_eq!(clips.get(0), Some("ls"), "{copy:?}");
+    }
+    assert_eq!(clips.len(), 1);
+    assert!(!clips.add("\r\n \n"), "nothing but line breaks");
+    assert!(clips.add("a  "), "spaces alone are kept");
+    assert_eq!(clips.get(0), Some("a  "));
+}

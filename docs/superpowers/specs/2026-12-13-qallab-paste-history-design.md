@@ -79,7 +79,9 @@ held. Each press moves one step back in the history (newest first):
 A line break is sent as Shift+Enter, which is a new line
 in Notepad, Word, browsers and chat programs (where plain Enter sends). Each line break
 counts as one character when erasing. In terminal windows, items with a line break are
-not typed at all.
+not typed at all. Line breaks at the end of a copy are dropped when it is recorded. Besides
+terminal windows, known terminal programs and xterm.js boxes (VS Code's terminal) count as
+terminals; in a terminal Qallab does not recognise, a multi-line item still runs.
 
 ## Parts
 

@@ -99,6 +99,21 @@ fn mixed_cycle_after_add() {
     assert_eq!(d.text, "CA");
 }
 
+/// The new line was asked for, so swapping the item leaves it there.
+#[test]
+fn cycling_after_add_line_keeps_the_new_line() {
+    let mut d = copied(&["A", "B", "C"]);
+    d.hold(&[CTRL, ALT, SHIFT]);
+    d.tap(V);
+    d.tap(ENTER);
+    assert_eq!(d.text, "C\nB");
+    d.up(SHIFT);
+    d.tap(V);
+    assert_eq!(d.text, "C\nA");
+    d.tap(ESC);
+    assert_eq!(d.text, "", "Esc still takes the line break");
+}
+
 #[test]
 fn altgr_v_is_typing() {
     let mut d = copied(&["A"]);

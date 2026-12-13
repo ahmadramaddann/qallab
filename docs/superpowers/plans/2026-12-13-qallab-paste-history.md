@@ -83,7 +83,7 @@ impl Gate { pub fn close_for(&mut self, now_ms: u64, limit_ms: u64); } // close(
 ```
 Sequence rules (all answers are `Action::Replace(Replacement { erase, text, layout: None })`):
 - A sequence starts at the first paste key and holds a position `i` (next item to use, starting at 0), the length in characters of the last piece typed, and the total typed.
-- **Cycle:** erase the last piece (0 at the start), type `get(i)`. **Add:** type `get(i)`. **Add line:** type `"\n"` + `get(i)` (the piece's length includes the `\n`). Each advances `i`.
+- **Cycle:** erase the last piece (0 at the start), type `get(i)`. **Add:** type `get(i)`. **Add line:** type `"\n"` + `get(i)` (a later Cycle erases the item only, so the line break stays; Esc erases it too). Each advances `i`.
 - Past the oldest item, or with an empty history: no action, still consumed.
 - In `Terminal`, items containing `\n` are skipped (`i` moves past them); add-line does nothing there.
 - **Esc** while the sequence is active and Ctrl and Alt are held: erase the total, consumed, sequence ends.

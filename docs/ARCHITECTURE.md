@@ -72,6 +72,10 @@ A paste key is pressed while Ctrl and Alt are held, and a pasted item can be lon
   message is not sent half-written.
 - Copied text ending in a line break is ignored: editors copy the whole line
   when nothing is selected.
+- A selection copy that has not arrived in a second may still come: clipboard
+  changes are ignored for 3 more seconds.
+- Line breaks at the end of a copy are dropped before it enters the history, so
+  pasting a copied line does not run or send it.
 - Types that hold typed text print only lengths in `Debug`; there is no logging.
 
 The design and the original plan are in [`superpowers/`](superpowers/).

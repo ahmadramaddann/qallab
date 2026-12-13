@@ -64,11 +64,14 @@ d, date = {date}
 - بعض البرامج لا تخبر أن الحقل سري، وكذلك كلمة المرور في نافذة الأوامر: **أوقف البرنامج مؤقتًا** هناك.
 - لا يعمل داخل النوافذ المفتوحة بصلاحية المدير.
 - النسخة المحمولة بلا قاعدة جدار حماية.
-- تحويل التحديد قد ينسخه لحظة ثم يعيد الحافظة كما كانت؛ وإن كانت حافظة ويندوز السحابية مفعّلة فقد يزامن البرنامجُ الأصلي نسختَه.
+- تحويل التحديد قد ينسخه لحظة ثم يعيد الحافظة كما كانت؛ وإن كانت حافظة ويندوز السحابية مفعّلة فقد يزامن البرنامجُ الأصلي نسختَه. وإن لم تصل النسخة خلال ثانية فلا يدخل سجلَّ اللصق ما يُنسخ في الثواني الثلاث التالية.
 - عند تحويل نص محدد من العربية إلى الإنجليزية تُقرأ «لا» مفتاح `b`، إذ لا يُعرف من النص وحده هل كانت `gh`. أما تحويل آخر كلمة فدقيق دائمًا.
 - التصحيح التلقائي واقتراحات شريط العنوان قد تغيّر النص أثناء العمل.
 - لا يُحفظ للصق ما زاد على 5000 حرف، ولا تضع سلسلة لصق واحدة أكثر من 10000 حرف.
-- ما فيه رمز تعبيري (إيموجي) أو مسافة جدولة (Tab) يُلصق ولا يُستبدل بضغطة تالية، لأن البرامج تختلف في محوه. وفي نوافذ الأوامر وجداول Excel يُتخطّى ما فيه أكثر من سطر.
+- ما فيه رمز تعبيري (إيموجي) أو مسافة جدولة (Tab) يُلصق ولا يُستبدل بضغطة تالية، لأن البرامج تختلف في محوه. وفي نوافذ الأوامر وجداول Excel يُتخطّى ما فيه أكثر من سطر. وتُحذف الأسطر الفارغة في آخر النسخة.
+- لا يعرف قلّاب كل نوافذ الأوامر؛ وفي التي لا يعرفها **يُنفَّذ كل سطر** من المنسوخ عند انتقاله إلى ما بعده.
+- مفاتيح اللصق تكتب حيث المؤشر، أكان مربع نص أم لا. وخارج مربع النص قد تعمل الحروف عمل الاختصارات، وضغطة V التالية ترسل مسحًا (Backspace).
+- بعد اللصق مباشرة، لا يسري Ctrl أو Alt أو Shift الباقي مضغوطًا على النقر ولا على عجلة الفأرة: ارفع يدك ثم اضغط من جديد.
 - في Excel وما يشبهه لا يُحوَّل تحديدٌ من عدة أسطر. وفي جداول المتصفح (مثل Google Sheets) لا يستطيع قلّاب أن يعرفها، فلا تحوّل فيها تحديدًا من عدة أسطر.
 
 </div>
@@ -130,7 +133,9 @@ in. Names work in either layout. Ideas: [`suggestions/common.txt`](suggestions/c
 - The portable version has no firewall rule.
 - Converting a selection may copy it for a moment and then restore your clipboard. With
   Windows cloud clipboard on, the other program may sync its own copy. A program that
-  takes more than a second to copy can leave the selection on your clipboard.
+  takes more than a second to copy can leave the selection on your clipboard. When no copy
+  comes back within that second, nothing copied in the next 3 seconds enters the paste
+  history.
 - Converting a selection from Arabic to English reads لا as the `b` key, since text alone
   cannot say whether it was `gh`. Fixing the last word is always exact.
 - Autocorrect and address-bar suggestions can change text underneath it.
@@ -138,7 +143,13 @@ in. Names work in either layout. Ideas: [`suggestions/common.txt`](suggestions/c
   characters on screen.
 - A copy with an emoji or a tab is pasted but not swapped out by the next press, because
   programs differ in how they delete it. Terminals and spreadsheets skip copies of several
-  lines.
+  lines. Line breaks at the end of a copy are dropped.
+- Qallab does not recognise every terminal. In one it misses, each line break in a pasted
+  copy runs what is before it.
+- The paste keys type wherever the keyboard is, text box or not. Outside one, the letters
+  may act as shortcuts, and pressing V again sends Backspaces.
+- Right after a paste, Ctrl, Alt or Shift still held down do not apply to a click or the
+  mouse wheel. Let go and press again.
 - In Excel, LibreOffice and WPS a selection of several lines is left alone, because a line
   break would leave the cell. Web spreadsheets such as Google Sheets cannot be told apart
   from other pages: do not convert a multi-line selection there.

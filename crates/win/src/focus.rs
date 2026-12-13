@@ -48,15 +48,22 @@ mod sys {
 
     /// What kind of place has the keyboard in `window`.
     pub fn classify(window: isize, ignore: &[String]) -> Field {
-        let is_password = automation().and_then(|automation| {
-            // SAFETY: COM calls on valid objects.
-            unsafe {
-                let element = automation.GetFocusedElement().ok()?;
-                Some(element.CurrentIsPassword().ok()?.as_bool())
-            }
+        // SAFETY: a COM call on a valid object.
+        let element =
+            automation().and_then(|automation| unsafe { automation.GetFocusedElement() }.ok());
+        let is_password = element.as_ref().and_then(|element| {
+            // SAFETY: as above.
+            let answer = unsafe { element.CurrentIsPassword() };
+            Some(answer.ok()?.as_bool())
         });
+        let element_class = element
+            // SAFETY: as above.
+            .and_then(|element| unsafe { element.CurrentClassName() }.ok())
+            .map(|class| class.to_string())
+            .unwrap_or_default();
         field_for(
             &util::class_of(window),
+            &element_class,
             &util::exe_of(window),
             is_password,
             ignore,

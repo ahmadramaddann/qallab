@@ -63,6 +63,9 @@ Copy three lines first. Keep Ctrl+Alt held between presses.
 | With Alt+Shift as the layout hotkey, add mode does not switch layout; also with an empty history | | |
 | After a paste, keep Ctrl held and press C: it copies | | |
 | A two-line copy in WhatsApp does **not send**; in Windows Terminal it is skipped | | |
+| In the VS Code terminal, also after moving there with the keyboard: a two-line copy is skipped, and a whole line copied in the editor is typed but **not run** | | |
+| A short copy with a tab into a web form and a dialog: note whether the tab moves to another field | | |
+| Ctrl + double Shift with nothing selected, then copy after 3 s: the copy appears | | |
 | A 5,000-character copy, with V pressed again while it types, is replaced once | | |
 | A click while a long copy is typing stops it | | |
 | Copies made from a right-click menu, a toolbar button and a web page "copy" button appear | | |

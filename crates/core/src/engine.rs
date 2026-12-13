@@ -658,7 +658,9 @@ impl Engine {
         // A tab may move to another box, where Backspace erases something else.
         if erasable_one_by_one(&text) && !text.contains('\t') {
             sequence.total = sequence.total - erase + length;
-            sequence.last = Some(length);
+            // A line break that was asked for stays when the item is swapped.
+            let line_break = usize::from(paste == Paste::AddLine);
+            sequence.last = Some(length - line_break);
         } else {
             sequence.total = 0;
             sequence.last = None;

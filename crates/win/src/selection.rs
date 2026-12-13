@@ -16,6 +16,8 @@ pub trait Clipboard {
     fn read_text(&mut self) -> Option<String>;
     /// Puts back what was there before. False if the clipboard was busy.
     fn restore(&mut self) -> bool;
+    /// We stopped waiting for the copy, which may still arrive.
+    fn gave_up(&mut self);
     /// Waits [`STEP_MS`].
     fn pause(&mut self);
 }
@@ -36,6 +38,7 @@ pub fn copy_selection(clipboard: &mut impl Clipboard) -> Option<String> {
         clipboard.sequence() != before
     });
     if !changed {
+        clipboard.gave_up();
         return None;
     }
     let text = clipboard.read_text();
@@ -66,7 +69,8 @@ mod sys {
     };
 
     use super::{Clipboard, MAX_READ, STEP_MS, copy_selection};
-    use crate::clipboard::{self, OWN_USES, OwnUse};
+    use crate::clipboard::{self, LATE_COPY, OWN_USES, OwnUse};
+    use crate::util;
     use crate::{focus, send};
 
     /// The selected text, or `None` if there is none that can safely be typed
@@ -129,6 +133,9 @@ mod sys {
         fn restore(&mut self) -> bool {
             clipboard::restore(&self.0)
         }
+        fn gave_up(&mut self) {
+            LATE_COPY.expect(util::now_ms());
+        }
         fn pause(&mut self) {
             sleep(Duration::from_millis(STEP_MS));
         }
@@ -156,6 +163,7 @@ mod tests {
         busy_restores: u32,
         waited: Option<u32>,
         sequence: u32,
+        gave_up: bool,
     }
 
     impl Fake {
@@ -166,6 +174,7 @@ mod tests {
                 busy_restores,
                 waited: None,
                 sequence: 7,
+                gave_up: false,
             }
         }
     }
@@ -188,6 +197,9 @@ mod tests {
             self.holds = "mine";
             self.sequence += 1;
             true
+        }
+        fn gave_up(&mut self) {
+            self.gave_up = true;
         }
         fn pause(&mut self) {
             if let Some(waited) = &mut self.waited {
@@ -238,6 +250,17 @@ mod tests {
         let mut clipboard = Fake::new(u32::MAX, 0);
         assert_eq!(copy_selection(&mut clipboard), None);
         assert_eq!(clipboard.sequence, 7);
+    }
+
+    /// A copy that arrives now must not pass for one the user made.
+    #[test]
+    fn a_copy_given_up_on_is_reported() {
+        let mut clipboard = Fake::new(150, 0);
+        assert_eq!(copy_selection(&mut clipboard), None);
+        assert!(clipboard.gave_up);
+        let mut clipboard = Fake::new(2, 0);
+        copy_selection(&mut clipboard);
+        assert!(!clipboard.gave_up);
     }
 
     /// Editors such as VS Code copy the whole line when nothing is selected,

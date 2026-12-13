@@ -53,6 +53,50 @@ pub fn read_between_uses(
     text.filter(|_| uses.load(Ordering::SeqCst) == before)
 }
 
+/// The text in a `CF_UNICODETEXT` block, reading no more than `max` bytes.
+pub fn text_in(block: &[u8], max: usize) -> Option<String> {
+    let head = &block[..block.len().min(max)];
+    let mut units: Vec<u16> = head
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&pair| u16::from_le_bytes(pair))
+        .collect();
+    match units.iter().position(|&unit| unit == 0) {
+        Some(end) => units.truncate(end),
+        // The text goes on past what was read.
+        None if head.len() < block.len() => return None,
+        None => {}
+    }
+    Some(String::from_utf16_lossy(&units))
+}
+
+/// How long after giving up on a selection copy it may still arrive.
+pub const LATE_COPY_MS: u64 = 3_000;
+
+/// A selection copy we stopped waiting for. What arrives soon after is taken to
+/// be it, at the price of a copy the user makes in that time.
+pub struct LateCopy(AtomicU64);
+
+/// The one for the real clipboard.
+pub static LATE_COPY: LateCopy = LateCopy::new();
+
+impl LateCopy {
+    pub const fn new() -> Self {
+        Self(AtomicU64::new(0))
+    }
+
+    /// We gave up at `now_ms`.
+    pub fn expect(&self, now_ms: u64) {
+        self.0.store(now_ms + LATE_COPY_MS, Ordering::SeqCst);
+    }
+
+    /// Whether a change seen at `now_ms` may be that copy.
+    pub fn may_be(&self, now_ms: u64) -> bool {
+        now_ms < self.0.load(Ordering::SeqCst)
+    }
+}
+
 #[cfg(windows)]
 pub use sys::{Snapshot, listen, read_copied, read_text, restore, snapshot};
 
@@ -77,7 +121,10 @@ mod sys {
     };
     use windows::core::{PCWSTR, w};
 
-    use super::{MAX_SAVED_BYTES, OWN_USES, is_memory_format, may_record, read_between_uses};
+    use super::{
+        LATE_COPY, MAX_SAVED_BYTES, OWN_USES, is_memory_format, may_record, read_between_uses,
+        text_in,
+    };
     use crate::util;
 
     /// A larger copy cannot be within the history's limit: a character is at
@@ -135,26 +182,27 @@ mod sys {
         }
     }
 
-    /// The bytes of one memory-block format, if no more than `max`. The
-    /// clipboard must be open.
-    fn bytes_of(format: u32, max: usize) -> Option<Vec<u8>> {
+    /// What `read` makes of one memory-block format. The clipboard must be open.
+    fn with_block<T>(format: u32, read: impl FnOnce(&[u8]) -> T) -> Option<T> {
         // SAFETY: the clipboard owns the handle; it is only read while locked,
         // and only as far as its size.
         unsafe {
             let handle = GetClipboardData(format).ok()?;
             let memory = HGLOBAL(handle.0);
             let size = GlobalSize(memory);
-            if size > max {
-                return None;
-            }
             let start = GlobalLock(memory);
             if start.is_null() {
                 return None;
             }
-            let bytes = std::slice::from_raw_parts(start.cast::<u8>(), size).to_vec();
+            let answer = read(std::slice::from_raw_parts(start.cast::<u8>(), size));
             let _ = GlobalUnlock(memory);
-            Some(bytes)
+            Some(answer)
         }
+    }
+
+    /// A copy of one memory-block format, if no more than `max` bytes.
+    fn bytes_of(format: u32, max: usize) -> Option<Vec<u8>> {
+        with_block(format, |block| (block.len() <= max).then(|| block.to_vec())).flatten()
     }
 
     /// Puts one block on the clipboard, which must be open and emptied.
@@ -247,15 +295,7 @@ mod sys {
 
     /// The text on the clipboard, which must be open.
     fn text_within(max: usize) -> Option<String> {
-        let bytes = bytes_of(u32::from(CF_UNICODETEXT.0), max)?;
-        let units: Vec<u16> = bytes
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|&pair| u16::from_le_bytes(pair))
-            .take_while(|&unit| unit != 0)
-            .collect();
-        Some(String::from_utf16_lossy(&units))
+        with_block(u32::from(CF_UNICODETEXT.0), |block| text_in(block, max)).flatten()
     }
 
     /// Asks Windows to tell `window` when the clipboard changes.
@@ -267,6 +307,9 @@ mod sys {
     /// The text just copied, if it may be kept: `None` for a marked, too long
     /// or non-text copy, and while we are using the clipboard ourselves.
     pub fn read_copied() -> Option<String> {
+        if LATE_COPY.may_be(util::now_ms()) {
+            return None;
+        }
         read_between_uses(&OWN_USES, || {
             // SAFETY: constant strings.
             let [excluded, ignore, history] = [
@@ -304,13 +347,20 @@ mod sys {
 
     #[cfg(test)]
     pub fn set_text(text: &str) {
+        set_text_in_block(text, 0);
+    }
+
+    /// Text in a block of at least `size` bytes.
+    #[cfg(test)]
+    pub fn set_text_in_block(text: &str, size: usize) {
         let Some(_open) = Open::new() else { return };
         // SAFETY: the clipboard is open.
         let _ = unsafe { EmptyClipboard() };
-        let bytes: Vec<u8> = crate::util::wide(text)
+        let mut bytes: Vec<u8> = crate::util::wide(text)
             .iter()
             .flat_map(|unit| unit.to_le_bytes())
             .collect();
+        bytes.resize(bytes.len().max(size), 0);
         put(u32::from(CF_UNICODETEXT.0), &bytes);
     }
 }
@@ -367,6 +417,31 @@ mod tests {
         assert_eq!(read, None);
     }
 
+    /// A program may reserve far more than its text needs.
+    #[test]
+    fn text_is_read_up_to_its_end_however_large_the_block() {
+        let block = |text: &str, size: usize| {
+            let mut bytes: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+            bytes.resize(size, 0);
+            bytes
+        };
+        assert_eq!(text_in(&block("سلام", 64), 32).as_deref(), Some("سلام"));
+        assert_eq!(text_in(&block("abc", 6), 32).as_deref(), Some("abc"));
+        // The end is past what is read, so this is only part of the text.
+        assert_eq!(text_in(&block(&"x".repeat(20), 64), 32), None);
+    }
+
+    #[test]
+    fn a_late_copy_is_ignored_only_for_a_while() {
+        let late = LateCopy::new();
+        assert!(!late.may_be(0));
+        late.expect(10_000);
+        assert!(late.may_be(10_000));
+        // Some programs write the clipboard more than once for one copy.
+        assert!(late.may_be(10_000 + LATE_COPY_MS - 1));
+        assert!(!late.may_be(10_000 + LATE_COPY_MS));
+    }
+
     /// The tests below share the one real clipboard.
     #[cfg(windows)]
     static CLIPBOARD: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -385,6 +460,8 @@ mod tests {
             sys::set_marked_text("secret", name);
             assert_eq!(read_copied(), None, "{name}");
         }
+        sys::set_text_in_block("short", 64 * 1024);
+        assert_eq!(read_copied().as_deref(), Some("short"), "a roomy block");
         sys::set_text(&"x".repeat(20_000));
         assert_eq!(read_copied(), None, "too long to keep");
     }
