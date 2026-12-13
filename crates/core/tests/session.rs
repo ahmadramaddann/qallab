@@ -173,7 +173,7 @@ impl Rig {
             Work::ReadSelection => self
                 .session
                 .selection_answer(ticket, &self.selected, self.time),
-            Work::Paused(_) => None,
+            Work::Paused(_) | Work::Mask => None,
         };
         self.jobs.extend(next);
     }
@@ -772,4 +772,34 @@ fn a_click_during_a_long_item_releases_the_keys() {
     assert_eq!(r.text, "", "too late to type");
     assert_nothing_stuck(&mut r);
     assert!(r.down(A_KEY), "not held any more");
+}
+
+/// An administrator window hides releases, so what was lifted may no longer be
+/// held: pressing it again would leave it stuck.
+#[test]
+fn forgotten_lifted_keys_are_not_pressed_again() {
+    let mut r = copies(&["one"]);
+    start_paste(&mut r);
+    r.run_all();
+    assert!(r.session.has_lifted());
+    r.session.forget_lifted();
+    assert!(!r.session.has_lifted());
+    r.got.clear();
+    assert!(r.down(C));
+    assert_eq!(r.got, [(C, true)]);
+}
+
+/// The swallowed key leaves Alt+Shift alone on the keyboard as far as Windows
+/// can tell, which would switch layout.
+#[test]
+fn a_paste_key_with_nothing_to_type_asks_for_the_mask() {
+    let mut r = Rig::new();
+    r.down(CTRL);
+    r.down(ALT);
+    assert!(!r.down(V));
+    assert_eq!(r.pop().work, Work::Mask);
+    assert!(!r.down(V), "auto-repeat");
+    assert!(!r.up(V));
+    assert!(r.jobs.is_empty(), "once is enough");
+    assert!(r.down(C), "nothing was held");
 }

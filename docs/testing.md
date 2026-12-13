@@ -51,6 +51,28 @@ a fix → nothing lost or doubled.
 | File saved by Notepad (and as UTF-16) still works | | |
 | `=سلام` expands whether لا is typed with its own key or as ل then ا | | |
 
+### Paste recent copies
+
+Copy three lines first. Keep Ctrl+Alt held between presses.
+
+| Check | Win 10 | Win 11 |
+|---|---|---|
+| Cycle, add, add on a new line and Esc in Notepad, Excel cell, Edge and Chrome forms | | |
+| The same in Word after changing `paste-cycle`; with `paste-history-size = 0`, Ctrl+Alt+V opens Paste Special | | |
+| Cycling deletes no extra words, undoes nothing and opens no menu | | |
+| With Alt+Shift as the layout hotkey, add mode does not switch layout; also with an empty history | | |
+| After a paste, keep Ctrl held and press C: it copies | | |
+| A two-line copy in WhatsApp does **not send**; in Windows Terminal it is skipped | | |
+| A 5,000-character copy, with V pressed again while it types, is replaced once | | |
+| A click while a long copy is typing stops it | | |
+| Copies made from a right-click menu, a toolbar button and a web page "copy" button appear | | |
+| A copy from KeePassXC or Bitwarden never appears | | |
+| Arabic with tashkeel, cycled: nothing too much or too little is erased | | |
+| Lock and unlock: the history is still there; Win+V shows nothing new from Qallab | | |
+| The clipboard holds the same item before and after a paste | | |
+| After a selection fix, the selection is not in the paste history | | |
+| Note any program where a second V appends instead of replacing (a focus event ends the round) | | |
+
 ### Safety
 
 | Check | Win 10 | Win 11 |

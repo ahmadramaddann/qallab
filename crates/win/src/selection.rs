@@ -66,7 +66,8 @@ mod sys {
     };
 
     use super::{Clipboard, MAX_READ, STEP_MS, copy_selection};
-    use crate::{clipboard, focus, send};
+    use crate::clipboard::{self, OWN_USES, OwnUse};
+    use crate::{focus, send};
 
     /// The selected text, or `None` if there is none that can safely be typed
     /// over.
@@ -136,6 +137,8 @@ mod sys {
     /// Copies with Ctrl+Insert. If the clipboard cannot be saved completely,
     /// it is left alone.
     fn by_copying() -> Option<String> {
+        // Neither the selection nor what is put back is something the user copied.
+        let _own = OwnUse::of(&OWN_USES);
         copy_selection(&mut System(clipboard::snapshot()?))
     }
 }

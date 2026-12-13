@@ -69,6 +69,10 @@ pub enum ToHook {
         field: Field,
     },
     Configure(Box<Config>),
+    /// Something was copied to the clipboard.
+    Copied(String),
+    /// Empty the paste history.
+    ClearClips,
     TogglePause,
     /// Releases may have been missed: lock, sleep.
     ReleaseAll,
@@ -219,6 +223,8 @@ impl State {
             message,
             WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_XBUTTONDOWN
         ) {
+            // A copy still waiting to be looked at came from before this click.
+            self.session.engine_mut().drop_waiting_copy();
             let job = self.session.interrupt(util::now_ms());
             self.dispatch(job);
             self.reclassify(50);
@@ -235,9 +241,16 @@ impl State {
         }
         self.last_focus = (window, object, child);
         let job = self.session.interrupt(util::now_ms());
-        // Releases made in an administrator window are never seen.
-        if event == EVENT_SYSTEM_FOREGROUND && no_modifier_down() {
-            self.session.release_all();
+        if event == EVENT_SYSTEM_FOREGROUND {
+            self.session.engine_mut().drop_waiting_copy();
+            // Releases made in an administrator window are never seen.
+            if util::is_elevated(window) {
+                self.session.forget_lifted();
+            }
+            // Keys lifted for a paste read as up although they are held.
+            if !self.session.has_lifted() && no_modifier_down() {
+                self.session.release_all();
+            }
         }
         self.dispatch(job);
         self.reclassify(0);
@@ -278,6 +291,14 @@ impl State {
                 engine.set_layouts(config.layouts);
                 None
             }
+            ToHook::Copied(text) => {
+                self.session.engine_mut().copied(&text);
+                None
+            }
+            ToHook::ClearClips => {
+                self.session.engine_mut().clear_clips();
+                None
+            }
             ToHook::TogglePause => {
                 let paused = self.session.engine_mut().toggle_pause();
                 self.show_paused(paused);
@@ -311,7 +332,7 @@ impl State {
         if let Some(job) = job {
             match job.work {
                 Work::Paused(paused) => self.show_paused(paused),
-                Work::Replace(_) | Work::Paste { .. } | Work::Replay(_) => {
+                Work::Replace(_) | Work::Paste { .. } | Work::Replay(_) | Work::Mask => {
                     let window = util::foreground();
                     let _ = self.links.typist.send(TypistJob { job, window });
                 }

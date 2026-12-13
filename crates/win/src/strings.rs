@@ -11,6 +11,7 @@ pub enum Lang {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Item {
     Pause,
+    ClearHistory,
     EditShortcuts,
     EditSettings,
     StartWithWindows,
@@ -19,8 +20,9 @@ pub enum Item {
 }
 
 /// The menu, top to bottom.
-pub const ITEMS: [Item; 6] = [
+pub const ITEMS: [Item; 7] = [
     Item::Pause,
+    Item::ClearHistory,
     Item::EditShortcuts,
     Item::EditSettings,
     Item::StartWithWindows,
@@ -43,6 +45,7 @@ pub fn lang(setting: Language, ui_language: u16) -> Lang {
 pub fn label(item: Item, lang: Lang) -> &'static str {
     let (arabic, english) = match item {
         Item::Pause => ("إيقاف مؤقت", "Pause"),
+        Item::ClearHistory => ("مسح سجل اللصق", "Clear paste history"),
         Item::EditShortcuts => ("تعديل الاختصارات", "Edit shortcuts"),
         Item::EditSettings => ("تعديل الإعدادات", "Edit settings"),
         Item::StartWithWindows => ("التشغيل مع ويندوز", "Start with Windows"),
@@ -53,6 +56,11 @@ pub fn label(item: Item, lang: Lang) -> &'static str {
         Lang::Arabic => arabic,
         Lang::English => english,
     }
+}
+
+/// Whether the menu has this item. `history` says whether copies are kept.
+pub fn shown(item: Item, history: bool) -> bool {
+    history || item != Item::ClearHistory
 }
 
 /// The text under the tray icon. `bad_lines` are settings lines not understood.
@@ -116,6 +124,19 @@ mod tests {
             }
             assert_ne!(label(item, Lang::Arabic), label(item, Lang::English));
         }
+    }
+
+    #[test]
+    fn clearing_the_history_is_offered_only_when_there_is_one() {
+        assert!(shown(Item::ClearHistory, true));
+        assert!(!shown(Item::ClearHistory, false));
+        assert!(shown(Item::Pause, false));
+        assert!(ITEMS.contains(&Item::ClearHistory));
+        assert_eq!(label(Item::ClearHistory, Lang::Arabic), "مسح سجل اللصق");
+        assert_eq!(
+            label(Item::ClearHistory, Lang::English),
+            "Clear paste history"
+        );
     }
 
     #[test]

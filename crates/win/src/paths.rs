@@ -34,6 +34,14 @@ pub const SETTINGS_EXAMPLE: &str = "\
 # double-tap-ms = 400
 # Pause and resume.
 # pause-hotkey = ctrl+shift+f12
+# Paste recent copies: hold Ctrl+Alt and press V again to go further back.
+# A paste key needs both ctrl and alt.
+# paste-cycle = ctrl+alt+v
+# Add the next older copy after it, or on a new line.
+# paste-add = ctrl+alt+shift+v
+# paste-add-line = ctrl+alt+shift+enter
+# How many copies to remember, in memory only (0 to 100; 0 turns this off).
+# paste-history-size = 20
 # The two layouts, when more than two are installed (Windows layout ids).
 # layouts = 00000409, 00000401
 # Programs to leave alone, by file name.
@@ -142,6 +150,30 @@ mod tests {
         assert_eq!(parse_shortcuts(SHORTCUTS_EXAMPLE), []);
         let (settings, bad) = parse_settings(SETTINGS_EXAMPLE);
         assert_eq!((settings, bad), (Settings::default(), Vec::new()));
+    }
+
+    #[test]
+    fn the_settings_example_shows_the_paste_settings() {
+        for key in [
+            "paste-cycle",
+            "paste-add",
+            "paste-add-line",
+            "paste-history-size",
+        ] {
+            let line = SETTINGS_EXAMPLE
+                .lines()
+                .find_map(|line| {
+                    line.strip_prefix("# ")
+                        .filter(|l| l.starts_with(&format!("{key} =")))
+                })
+                .unwrap_or_else(|| panic!("{key} is not shown"));
+            // Uncommented as it stands, it is the default.
+            assert_eq!(
+                parse_settings(line),
+                (Settings::default(), Vec::new()),
+                "{line}"
+            );
+        }
     }
 
     #[test]

@@ -9,6 +9,8 @@ First version.
 - Double Shift fixes the last word and switches layout; again to undo.
 - Ctrl + double Shift converts the selected text.
 - `=name` then Space expands a shortcut from your own file.
+- Ctrl + Alt + V pastes recent copies, kept in memory only: cycle, add, add on a
+  new line, Esc to take it back.
 - Arabic 101, 102 and 102 AZERTY with English, including lam-alef (لا).
 - Tray menu in Arabic and English; settings in a text file.
 - No network: no networking library, checked on every build.

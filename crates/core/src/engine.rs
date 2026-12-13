@@ -239,6 +239,8 @@ pub struct Engine {
     taken: HashSet<(u16, bool)>,
     /// The last key given to [`Engine::key`] was one of those.
     consumed: bool,
+    /// That key was a paste key or Esc, and there was nothing to type.
+    silent_paste: bool,
     /// The invented Ctrl that precedes AltGr is down.
     altgr_ctrl: bool,
     altgr: bool,
@@ -271,6 +273,7 @@ impl Engine {
             held: HashSet::new(),
             taken: HashSet::new(),
             consumed: false,
+            silent_paste: false,
             altgr_ctrl: false,
             altgr: false,
             last_typed_ms: None,
@@ -342,6 +345,12 @@ impl Engine {
     /// that the program being typed in must not receive it.
     pub fn consumed(&self) -> bool {
         self.consumed
+    }
+
+    /// Whether the last key given to [`key`](Self::key) was taken for pasting
+    /// and nothing is typed for it.
+    pub fn silent_paste(&self) -> bool {
+        self.silent_paste
     }
 
     pub fn toggle_pause(&mut self) -> bool {
@@ -469,6 +478,7 @@ impl Engine {
     /// Takes one key event. The program being typed in receives the key too,
     /// unless [`consumed`](Self::consumed) says otherwise.
     pub fn key(&mut self, k: KeyInput) -> Option<Action> {
+        self.silent_paste = false;
         // A key that was taken stays taken until it is released.
         self.consumed = if k.down {
             self.taken.contains(&k.id())
@@ -543,11 +553,15 @@ impl Engine {
                 return None;
             }
             self.take(k);
-            return self.paste(paste);
+            let action = self.paste(paste);
+            self.silent_paste = action.is_none();
+            return action;
         }
         if self.is_paste_undo(k) {
             self.take(k);
-            return self.undo_paste();
+            let action = self.undo_paste();
+            self.silent_paste = action.is_none();
+            return action;
         }
         // Any other key ends a paste sequence.
         self.paste = None;

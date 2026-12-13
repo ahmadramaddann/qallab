@@ -1,9 +1,11 @@
 //! Small helpers over Windows calls.
 
-use windows::Win32::Foundation::{CloseHandle, HWND};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND};
+use windows::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation};
 use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::System::Threading::{
-    OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+    OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    QueryFullProcessImageNameW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GUITHREADINFO, GetClassNameW, GetForegroundWindow, GetGUIThreadInfo, GetWindowThreadProcessId,
@@ -84,5 +86,35 @@ pub fn exe_of(window: isize) -> String {
         }
         let path = String::from_utf16_lossy(&path[..length as usize]);
         path.rsplit('\\').next().unwrap_or_default().to_owned()
+    }
+}
+
+/// Whether the window belongs to an administrator program, whose keys the hook
+/// does not see. When Windows will not say, it is taken to be one.
+pub fn is_elevated(window: isize) -> bool {
+    let mut process = 0;
+    // SAFETY: `process` outlives the call.
+    unsafe { GetWindowThreadProcessId(handle(window), Some(&mut process)) };
+    // SAFETY: both handles are closed here; the size is that of the structure.
+    unsafe {
+        let Ok(opened) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process) else {
+            return true;
+        };
+        let mut token = HANDLE::default();
+        let mut elevation = TOKEN_ELEVATION::default();
+        let mut length = 0;
+        let known = OpenProcessToken(opened, TOKEN_QUERY, &mut token).is_ok() && {
+            let read = GetTokenInformation(
+                token,
+                TokenElevation,
+                Some((&raw mut elevation).cast()),
+                size_of::<TOKEN_ELEVATION>() as u32,
+                &mut length,
+            );
+            let _ = CloseHandle(token);
+            read.is_ok()
+        };
+        let _ = CloseHandle(opened);
+        !known || elevation.TokenIsElevated != 0
     }
 }

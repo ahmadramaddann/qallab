@@ -39,10 +39,24 @@ crates/win    hooks, sending keys, layouts, focus, clipboard, tray
 4. It reports done. Held keys are sent on, through the hook again, so the engine
    sees them. When none are left the gate opens.
 
-The gate never holds longer than 500 ms. If keys are still held after 350 ms the
+For a fix or a shortcut the gate never holds longer than 500 ms. If keys are still held after 350 ms the
 job is given up and they are sent on while the gate is still closed, so newer
 keys queue behind them. A click or change of window cancels the job and releases
 the keys.
+
+## One paste
+
+A paste key is pressed while Ctrl and Alt are held, and a pasted item can be long.
+
+- The job lists the held modifiers. The typist lets go of them, after a key that
+  does nothing (so that no menu opens and no layout switches), and types in pieces
+  of 100 characters, looking before each whether the job is still wanted.
+- They are not pressed again, unless some other key is about to reach the program;
+  then they are queued ahead of it. An administrator window hides releases, so
+  focusing one forgets them.
+- Keys wait for the whole item: 500 ms plus 3 ms a character. One round of pasting
+  is at most 10,000 characters, so the worst wait is about 30 seconds, and a click
+  ends it at once.
 
 ## Safety rules built into the code
 

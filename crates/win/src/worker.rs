@@ -65,14 +65,33 @@ pub fn typist(jobs: Receiver<TypistJob>, hook: HookSender, live: Arc<AtomicU64>)
                 }
                 hook.send(ToHook::Done { ticket });
             }
-            // Typed from Task P3 on. Until then nothing records a copy, so
-            // there is nothing to paste.
-            Work::Paste { .. } => hook.send(ToHook::Abandon { ticket }),
+            Work::Paste { replacement, lift } => {
+                // Asked before each piece, so that a click or a change of
+                // window stops a long item part-way.
+                let still_wanted = || {
+                    live.load(Ordering::SeqCst) == ticket
+                        && util::now_ms() <= job.deadline_ms
+                        && util::foreground() == window
+                };
+                let typed = send::plan_paste(&lift, &replacement).iter().all(|piece| {
+                    let wanted = still_wanted();
+                    if wanted {
+                        send::send(piece, send::TAG_OWN);
+                    }
+                    wanted
+                });
+                hook.send(if typed {
+                    ToHook::Done { ticket }
+                } else {
+                    ToHook::Abandon { ticket }
+                });
+            }
             // Held keys are sent even when out of date: they must not be lost.
             Work::Replay(keys) => {
                 send::replay(&keys);
                 hook.send(ToHook::Done { ticket });
             }
+            Work::Mask => send::send(&send::plan_mask(), send::TAG_OWN),
             Work::Lookup | Work::ReadSelection | Work::Paused(_) => {}
         }
     }

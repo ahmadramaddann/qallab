@@ -1,4 +1,6 @@
-//! Saving the clipboard and putting it back.
+//! Saving the clipboard, putting it back, and reading what was copied.
+
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Whether a clipboard format is a memory block that can be copied byte for
 /// byte. The others are GDI handles or belong to the program that put them
@@ -13,18 +15,58 @@ pub fn is_memory_format(format: u32) -> bool {
 /// A clipboard larger than this is not saved, and so not touched.
 pub const MAX_SAVED_BYTES: usize = 64 * 1024 * 1024;
 
+/// Whether a copy may go into the paste history, given the marks on it.
+/// Password managers set them.
+pub fn may_record(excluded: bool, viewer_ignore: bool, history_flag: Option<u32>) -> bool {
+    !excluded && !viewer_ignore && history_flag != Some(0)
+}
+
+/// Odd while Qallab has the selection on the clipboard.
+pub static OWN_USES: AtomicU64 = AtomicU64::new(0);
+
+/// Marks the clipboard as in use by us for as long as this lives.
+pub struct OwnUse<'a>(&'a AtomicU64);
+
+impl<'a> OwnUse<'a> {
+    pub fn of(uses: &'a AtomicU64) -> Self {
+        uses.fetch_add(1, Ordering::SeqCst);
+        Self(uses)
+    }
+}
+
+impl Drop for OwnUse<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+/// What `read` gives, unless we used the clipboard before it was done.
+pub fn read_between_uses(
+    uses: &AtomicU64,
+    read: impl FnOnce() -> Option<String>,
+) -> Option<String> {
+    let before = uses.load(Ordering::SeqCst);
+    if before % 2 == 1 {
+        return None;
+    }
+    let text = read();
+    text.filter(|_| uses.load(Ordering::SeqCst) == before)
+}
+
 #[cfg(windows)]
-pub use sys::{Snapshot, read_text, restore, snapshot};
+pub use sys::{Snapshot, listen, read_copied, read_text, restore, snapshot};
 
 #[cfg(windows)]
 mod sys {
     use std::thread::sleep;
     use std::time::Duration;
 
+    use qallab_core::clips::Clips;
     use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL, HWND};
     use windows::Win32::System::DataExchange::{
-        CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData, OpenClipboard,
-        RegisterClipboardFormatW, SetClipboardData,
+        AddClipboardFormatListener, CloseClipboard, EmptyClipboard, EnumClipboardFormats,
+        GetClipboardData, IsClipboardFormatAvailable, OpenClipboard, RegisterClipboardFormatW,
+        SetClipboardData,
     };
     use windows::Win32::System::Memory::{
         GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock,
@@ -35,7 +77,12 @@ mod sys {
     };
     use windows::core::{PCWSTR, w};
 
-    use super::{MAX_SAVED_BYTES, is_memory_format};
+    use super::{MAX_SAVED_BYTES, OWN_USES, is_memory_format, may_record, read_between_uses};
+    use crate::util;
+
+    /// A larger copy cannot be within the history's limit: a character is at
+    /// most two UTF-16 units, and Windows may round the block up a little.
+    const MAX_COPY_BYTES: usize = (2 * Clips::MAX_CHARS + 1) * 2 + 64;
 
     /// Everything that was on the clipboard.
     pub struct Snapshot(Vec<(u32, Vec<u8>)>);
@@ -88,15 +135,16 @@ mod sys {
         }
     }
 
-    /// The bytes of one memory-block format. The clipboard must be open.
-    fn bytes_of(format: u32) -> Option<Vec<u8>> {
+    /// The bytes of one memory-block format, if no more than `max`. The
+    /// clipboard must be open.
+    fn bytes_of(format: u32, max: usize) -> Option<Vec<u8>> {
         // SAFETY: the clipboard owns the handle; it is only read while locked,
         // and only as far as its size.
         unsafe {
             let handle = GetClipboardData(format).ok()?;
             let memory = HGLOBAL(handle.0);
             let size = GlobalSize(memory);
-            if size > MAX_SAVED_BYTES {
+            if size > max {
                 return None;
             }
             let start = GlobalLock(memory);
@@ -160,7 +208,7 @@ mod sys {
             if !is_memory_format(format) {
                 continue;
             }
-            let bytes = bytes_of(format)?;
+            let bytes = bytes_of(format, MAX_SAVED_BYTES)?;
             total += bytes.len();
             if total > MAX_SAVED_BYTES {
                 return None;
@@ -194,7 +242,12 @@ mod sys {
 
     pub fn read_text() -> Option<String> {
         let _open = Open::new()?;
-        let bytes = bytes_of(u32::from(CF_UNICODETEXT.0))?;
+        text_within(MAX_SAVED_BYTES)
+    }
+
+    /// The text on the clipboard, which must be open.
+    fn text_within(max: usize) -> Option<String> {
+        let bytes = bytes_of(u32::from(CF_UNICODETEXT.0), max)?;
         let units: Vec<u16> = bytes
             .as_chunks::<2>()
             .0
@@ -203,6 +256,50 @@ mod sys {
             .take_while(|&unit| unit != 0)
             .collect();
         Some(String::from_utf16_lossy(&units))
+    }
+
+    /// Asks Windows to tell `window` when the clipboard changes.
+    pub fn listen(window: isize) {
+        // SAFETY: the window is ours and lives as long as the program.
+        let _ = unsafe { AddClipboardFormatListener(util::handle(window)) };
+    }
+
+    /// The text just copied, if it may be kept: `None` for a marked, too long
+    /// or non-text copy, and while we are using the clipboard ourselves.
+    pub fn read_copied() -> Option<String> {
+        read_between_uses(&OWN_USES, || {
+            // SAFETY: constant strings.
+            let [excluded, ignore, history] = [
+                w!("ExcludeClipboardContentFromMonitorProcessing"),
+                w!("Clipboard Viewer Ignore"),
+                w!("CanIncludeInClipboardHistory"),
+            ]
+            .map(|name| unsafe { RegisterClipboardFormatW(name) });
+            let _open = Open::new()?;
+            // SAFETY: no pointers.
+            let has = |format| format != 0 && unsafe { IsClipboardFormatAvailable(format) }.is_ok();
+            // A mark we cannot read counts as "no".
+            let history_flag = has(history).then(|| {
+                bytes_of(history, MAX_SAVED_BYTES)
+                    .and_then(|bytes| bytes.first_chunk().copied())
+                    .map_or(0, u32::from_le_bytes)
+            });
+            if !may_record(has(excluded), has(ignore), history_flag) {
+                return None;
+            }
+            text_within(MAX_COPY_BYTES)
+        })
+    }
+
+    /// Text with one of the marks password managers use, holding 0.
+    #[cfg(test)]
+    pub fn set_marked_text(text: &str, mark: &str) {
+        set_text(text);
+        let Some(_open) = Open::new() else { return };
+        let name = crate::util::wide(mark);
+        // SAFETY: a string ending in zero that outlives the call.
+        let format = unsafe { RegisterClipboardFormatW(PCWSTR(name.as_ptr())) };
+        put(format, &0u32.to_le_bytes());
     }
 
     #[cfg(test)]
@@ -220,6 +317,8 @@ mod sys {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::AtomicU64;
+
     use super::*;
 
     #[test]
@@ -236,9 +335,64 @@ mod tests {
         }
     }
 
+    /// Password managers mark what they copy.
+    #[test]
+    fn marked_copies_are_not_recorded() {
+        assert!(may_record(false, false, None));
+        assert!(may_record(false, false, Some(1)));
+        assert!(!may_record(true, false, None));
+        assert!(!may_record(false, true, None));
+        assert!(!may_record(false, false, Some(0)));
+    }
+
+    #[test]
+    fn nothing_is_read_while_qallab_uses_the_clipboard() {
+        let uses = AtomicU64::new(0);
+        let text = || Some("x".to_owned());
+        assert_eq!(read_between_uses(&uses, text), text());
+        let using = OwnUse::of(&uses);
+        assert_eq!(read_between_uses(&uses, text), None);
+        drop(using);
+        assert_eq!(read_between_uses(&uses, text), text());
+    }
+
+    /// The selection could be copied while the history is being read.
+    #[test]
+    fn a_read_that_overlaps_our_own_use_is_thrown_away() {
+        let uses = AtomicU64::new(0);
+        let read = read_between_uses(&uses, || {
+            drop(OwnUse::of(&uses));
+            Some("selection".to_owned())
+        });
+        assert_eq!(read, None);
+    }
+
+    /// The tests below share the one real clipboard.
+    #[cfg(windows)]
+    static CLIPBOARD: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[cfg(windows)]
+    #[test]
+    fn a_copy_is_read_unless_it_is_marked_private() {
+        let _lock = CLIPBOARD.lock().unwrap_or_else(|e| e.into_inner());
+        sys::set_text("قلّاب copied");
+        assert_eq!(read_copied().as_deref(), Some("قلّاب copied"));
+        for name in [
+            "ExcludeClipboardContentFromMonitorProcessing",
+            "Clipboard Viewer Ignore",
+            "CanIncludeInClipboardHistory",
+        ] {
+            sys::set_marked_text("secret", name);
+            assert_eq!(read_copied(), None, "{name}");
+        }
+        sys::set_text(&"x".repeat(20_000));
+        assert_eq!(read_copied(), None, "too long to keep");
+    }
+
     #[cfg(windows)]
     #[test]
     fn text_survives_being_saved_overwritten_and_restored() {
+        let _lock = CLIPBOARD.lock().unwrap_or_else(|e| e.into_inner());
         sys::set_text("قلّاب kept");
         let saved = snapshot().expect("a saved clipboard");
         sys::set_text("something else");

@@ -35,11 +35,12 @@ use windows::Win32::UI::WindowsAndMessaging::{
     MB_RIGHT, MB_RTLREADING, MF_CHECKED, MF_SEPARATOR, MF_STRING, MSG, MessageBoxW, PostMessageW,
     PostQuitMessage, RegisterClassW, RegisterWindowMessageW, SW_SHOWNORMAL, SetForegroundWindow,
     SetTimer, TPM_LAYOUTRTL, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu,
-    TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_CLOSE, WM_CONTEXTMENU, WM_NULL,
-    WM_POWERBROADCAST, WM_TIMER, WM_WTSSESSION_CHANGE, WNDCLASSW,
+    TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_CLIPBOARDUPDATE, WM_CLOSE,
+    WM_CONTEXTMENU, WM_NULL, WM_POWERBROADCAST, WM_TIMER, WM_WTSSESSION_CHANGE, WNDCLASSW,
 };
 use windows::core::{HSTRING, PCWSTR, w};
 
+use crate::clipboard;
 use crate::hook::{Config, HookSender, ToHook};
 use crate::strings::{self, ITEMS, Item, Lang};
 use crate::{layouts, paths, util};
@@ -66,6 +67,8 @@ struct Tray {
     lang: Lang,
     paused: bool,
     conversion_on: bool,
+    /// Whether copies are kept for pasting.
+    history: bool,
     bad_lines: Vec<usize>,
     stamp: Option<SystemTime>,
     installed: Vec<LayoutId>,
@@ -101,6 +104,7 @@ impl Tray {
             .unwrap_or_else(|| (Settings::default(), Vec::new()));
         let pair = layouts::pick_pair(&installed, settings.layouts.as_ref());
         self.conversion_on = pair.as_ref().is_some_and(|pair| pair.a.0 != pair.b.0);
+        self.history = settings.options.clips_max > 0;
         self.stamp = stamp;
         self.installed = installed;
         self.bad_lines = bad_lines;
@@ -294,13 +298,16 @@ fn edit(file: &str) {
 /// The menu and the About box run their own message loops, so nothing here may
 /// be borrowed while they are open.
 fn show_menu(window: HWND) {
-    let Some((lang, paused)) = with(|tray| (tray.lang, tray.paused)) else {
+    let Some((lang, paused, history)) = with(|tray| (tray.lang, tray.paused, tray.history)) else {
         return;
     };
     // SAFETY: the menu is destroyed below; strings are copied by AppendMenuW.
     let chosen = unsafe {
         let Ok(menu) = CreatePopupMenu() else { return };
         for (index, item) in ITEMS.into_iter().enumerate() {
+            if !strings::shown(item, history) {
+                continue;
+            }
             let checked = match item {
                 Item::Pause => paused,
                 Item::StartWithWindows => starts_with_windows(),
@@ -339,6 +346,9 @@ fn show_menu(window: HWND) {
     match item {
         Item::Pause => {
             with(|tray| tray.hook.send(ToHook::TogglePause));
+        }
+        Item::ClearHistory => {
+            with(|tray| tray.hook.send(ToHook::ClearClips));
         }
         Item::EditShortcuts => edit(paths::SHORTCUTS_FILE),
         Item::EditSettings => edit(paths::SETTINGS_FILE),
@@ -382,6 +392,15 @@ unsafe extern "system" fn window_proc(
             let event = (lparam.0 as u32) & 0xFFFF;
             if event == WM_CONTEXTMENU || event == NIN_SELECT || event == NIN_KEYSELECT {
                 show_menu(window);
+            }
+        }
+        WM_CLIPBOARDUPDATE => {
+            // Not even read while nothing is kept. Reading is done with nothing
+            // borrowed: the program that copied may call back into us.
+            if with(|tray| tray.history && !tray.paused) == Some(true)
+                && let Some(text) = clipboard::read_copied()
+            {
+                with(|tray| tray.hook.send(ToHook::Copied(text)));
             }
         }
         WM_APP_PAUSED => {
@@ -459,6 +478,7 @@ pub fn run(
         lang: Lang::English,
         paused: false,
         conversion_on: false,
+        history: false,
         bad_lines: Vec::new(),
         stamp: None,
         installed: Vec::new(),
@@ -469,6 +489,7 @@ pub fn run(
     tray.add_icon();
     TRAY.with(|cell| *cell.borrow_mut() = Some(tray));
     let _ = ready.send(window.0 as isize);
+    clipboard::listen(window.0 as isize);
 
     // SAFETY: the window is ours; the message is valid for each call.
     unsafe {

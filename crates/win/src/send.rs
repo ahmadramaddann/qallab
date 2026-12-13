@@ -10,6 +10,11 @@ pub const VK_CONTROL: u16 = 0x11;
 pub const VK_INSERT: u16 = 0x2D;
 pub const VK_NUMLOCK: u16 = 0x90;
 pub const VK_LSHIFT: u16 = 0xA0;
+/// A key no program uses.
+pub const VK_MASK: u16 = 0xE8;
+
+/// The most characters a paste sends before it looks again whether to go on.
+const PIECE: usize = 100;
 
 /// One event to send.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,25 +46,66 @@ pub fn plan_replace(replacement: &Replacement) -> Vec<Out> {
         tap(&mut out, VK_BACK);
     }
     for c in replacement.text.chars() {
-        if c == '\n' {
-            // Shift+Enter: a new line that does not send a chat message.
-            let shift = |down| Out::Key {
-                vk: VK_LSHIFT,
-                scan: 0,
-                extended: false,
-                down,
-            };
-            out.push(shift(true));
-            tap(&mut out, VK_RETURN);
-            out.push(shift(false));
-            continue;
-        }
-        let mut units = [0u16; 2];
-        for &mut unit in c.encode_utf16(&mut units) {
-            out.extend([true, false].map(|down| Out::Unit { unit, down }));
-        }
+        type_char(&mut out, c);
     }
     out
+}
+
+fn type_char(out: &mut Vec<Out>, c: char) {
+    if c == '\n' {
+        // Shift+Enter: a new line that does not send a chat message.
+        let shift = |down| Out::Key {
+            vk: VK_LSHIFT,
+            scan: 0,
+            extended: false,
+            down,
+        };
+        out.push(shift(true));
+        tap(out, VK_RETURN);
+        out.push(shift(false));
+        return;
+    }
+    let mut units = [0u16; 2];
+    for &mut unit in c.encode_utf16(&mut units) {
+        out.extend([true, false].map(|down| Out::Unit { unit, down }));
+    }
+}
+
+/// Tapped while Alt is held as far as Windows can tell, so that letting go of
+/// it opens no menu, and of Alt+Shift switches no layout.
+pub fn plan_mask() -> [Out; 2] {
+    [true, false].map(|down| Out::Key {
+        vk: VK_MASK,
+        scan: 0,
+        extended: false,
+        down,
+    })
+}
+
+/// As [`plan_replace`], after letting go of `lift`, in pieces: the typist can
+/// stop between two of them. Nothing lifted is pressed again here.
+pub fn plan_paste(lift: &[KeyInput], replacement: &Replacement) -> Vec<Vec<Out>> {
+    let mut pieces = Vec::new();
+    if !lift.is_empty() {
+        let mut first = plan_mask().to_vec();
+        first.extend(plan_replay(lift));
+        pieces.push(first);
+    }
+    // Each step is one Backspace or one character, so none is split.
+    let steps: Vec<Option<char>> = std::iter::repeat_n(None, replacement.erase)
+        .chain(replacement.text.chars().map(Some))
+        .collect();
+    pieces.extend(steps.chunks(PIECE).map(|chunk| {
+        let mut out = Vec::new();
+        for step in chunk {
+            match step {
+                Some(c) => type_char(&mut out, *c),
+                None => tap(&mut out, VK_BACK),
+            }
+        }
+        out
+    }));
+    pieces
 }
 
 /// The held keys, to be sent as they were pressed.
@@ -226,6 +272,49 @@ mod tests {
             expected.extend([true, false].map(|down| Out::Unit { unit, down }));
         }
         assert_eq!(out, expected);
+    }
+
+    fn lifted() -> [KeyInput; 2] {
+        [key(0x38, false, false), key(0x1D, false, false)]
+    }
+
+    #[test]
+    fn a_paste_lets_go_first_and_presses_nothing_back() {
+        let pieces = plan_paste(&lifted(), &replacement(1, "a"));
+        let mask = plan_mask();
+        assert_eq!(&pieces[0][..2], mask);
+        assert_eq!(pieces[0][2..], plan_replay(&lifted()));
+        let after: Vec<Out> = pieces[1..].concat();
+        assert_eq!(after, plan_replace(&replacement(1, "a")));
+    }
+
+    #[test]
+    fn a_paste_with_nothing_held_has_no_first_piece() {
+        let pieces = plan_paste(&[], &replacement(0, "a"));
+        assert_eq!(pieces, [plan_replace(&replacement(0, "a"))]);
+    }
+
+    /// So that a click can stop a long item part-way.
+    #[test]
+    fn a_long_paste_is_sent_in_pieces_of_100_characters() {
+        let text = format!("{}\n\u{1F642}", "x".repeat(228));
+        let whole = replacement(150, &text);
+        let pieces = plan_paste(&[], &whole);
+        assert_eq!(pieces.len(), 4, "150 erased and 230 typed");
+        assert_eq!(pieces.concat(), plan_replace(&whole));
+        for piece in &pieces {
+            // A character is never split between two pieces.
+            let downs = piece
+                .iter()
+                .filter(|o| matches!(o, Out::Unit { down: true, .. }));
+            assert!(downs.count() <= 101);
+            assert!(piece.len() <= 4 * 100);
+        }
+        assert_eq!(
+            pieces[1].len(),
+            200,
+            "50 Backspaces and 50 characters, down and up"
+        );
     }
 
     /// A bare Enter would send a half-written chat message.

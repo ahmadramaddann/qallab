@@ -22,8 +22,16 @@
 | `=الاسم` ثم مسافة | كتابة نص الاختصار |
 | Shift مرتين بعد الاختصار مباشرة | إرجاع ما كتبته |
 | Ctrl + Shift + F12 | إيقاف مؤقت أو استئناف |
+| Ctrl + Alt + V | لصق أحدث ما نسخت؛ وكل ضغطة أخرى تستبدله بالأقدم منه |
+| Ctrl + Alt + Shift + V | إضافة النسخة الأقدم التالية بعد الملصق |
+| Ctrl + Alt + Shift + Enter | إضافتها في سطر جديد |
+| Esc مع بقاء Ctrl وAlt | محو ما لصقته في هذه المرة |
 
 «Shift مرتين» أي ضغطتان على **المفتاح نفسه** خلال أقل من نصف ثانية دون مفتاح بينهما.
+
+### لصق ما نسخته سابقًا
+
+أبقِ Ctrl وAlt مضغوطين واضغط V مرة بعد مرة حتى تصل إلى ما تريد، ثم ارفع يدك. يُحفظ آخر 20 نصًا **في الذاكرة فقط** ويزول بإغلاق البرنامج، ولا يُحفظ ما وسمه مدير كلمات المرور بأنه سري ولا ما نُسخ في حقل كلمة مرور. يُمسح السجل من قائمة الأيقونة «مسح سجل اللصق»، ويُعطَّل بالإعداد `paste-history-size = 0`. برنامج Word وExcel يستعملان Ctrl + Alt + V للّصق الخاص: غيّر المفتاح بالإعداد `paste-cycle`.
 
 ### التثبيت
 
@@ -45,7 +53,7 @@ d, date = {date}
 البرنامج يرى كل ما تكتب، فهو **أمانة**:
 
 - **لا يتصل بأي شبكة.** لا يستورد أي مكتبة شبكية (يُفحص ذلك في كل بناء)، والمثبّت يضيف قاعدة في جدار الحماية تمنعه.
-- **لا يحفظ ما تكتبه** في ملف ولا سجل.
+- **لا يحفظ ما تكتبه ولا ما تنسخه** في ملف ولا سجل؛ سجل اللصق في الذاكرة فقط.
 - **لا يعمل في حقول كلمات المرور** التي يعرّف ويندوز بها.
 - مفتوح المصدر برخصة MIT، صغير ليقرأه من شاء ويتحقق.
 
@@ -59,6 +67,8 @@ d, date = {date}
 - تحويل التحديد قد ينسخه لحظة ثم يعيد الحافظة كما كانت؛ وإن كانت حافظة ويندوز السحابية مفعّلة فقد يزامن البرنامجُ الأصلي نسختَه.
 - عند تحويل نص محدد من العربية إلى الإنجليزية تُقرأ «لا» مفتاح `b`، إذ لا يُعرف من النص وحده هل كانت `gh`. أما تحويل آخر كلمة فدقيق دائمًا.
 - التصحيح التلقائي واقتراحات شريط العنوان قد تغيّر النص أثناء العمل.
+- لا يُحفظ للصق ما زاد على 5000 حرف، ولا تضع سلسلة لصق واحدة أكثر من 10000 حرف.
+- ما فيه رمز تعبيري (إيموجي) أو مسافة جدولة (Tab) يُلصق ولا يُستبدل بضغطة تالية، لأن البرامج تختلف في محوه. وفي نوافذ الأوامر وجداول Excel يُتخطّى ما فيه أكثر من سطر.
 - في Excel وما يشبهه لا يُحوَّل تحديدٌ من عدة أسطر. وفي جداول المتصفح (مثل Google Sheets) لا يستطيع قلّاب أن يعرفها، فلا تحوّل فيها تحديدًا من عدة أسطر.
 
 </div>
@@ -77,8 +87,20 @@ Typed `lvpfh` when you meant مرحبا? Tap **Shift twice**. Qallab rewrites th
 | `=name` then Space | Types the shortcut's text |
 | Double Shift right after a shortcut | Restores what you typed |
 | Ctrl + Shift + F12 | Pauses or resumes |
+| Ctrl + Alt + V | Pastes the newest copy; each further press swaps it for an older one |
+| Ctrl + Alt + Shift + V | Adds the next older copy after it |
+| Ctrl + Alt + Shift + Enter | Adds it on a new line |
+| Esc, with Ctrl + Alt still held | Removes what this round pasted |
 
 "Double Shift" is two taps of the **same** Shift key within 400 ms with nothing in between.
+
+### Paste recent copies
+
+Keep Ctrl and Alt held and press V until you reach the one you want, then let go. The last
+20 pieces of text are kept **in memory only** and are gone when Qallab closes. Copies that a
+password manager marks as secret, and copies made in a password field, are not kept. Clear
+the history from the tray menu, or turn it off with `paste-history-size = 0`. Word and Excel
+use Ctrl + Alt + V for Paste Special: change the key with `paste-cycle`.
 
 ### Install
 
@@ -96,7 +118,7 @@ in. Names work in either layout. Ideas: [`suggestions/common.txt`](suggestions/c
 - **No network.** No networking library is imported (checked on every build), and the
   installer adds a firewall rule that blocks the program. Check it yourself with
   `llvm-readobj --coff-imports qallab.exe`: no `ws2_32`, `winhttp` or `wininet`.
-- **Nothing typed is stored.** No files, no logs.
+- **Nothing typed or copied is stored.** No files, no logs; the paste history is in memory.
 - **Password fields** that Windows reports are left alone.
 - **Small and open** (MIT), so it can be read and built by anyone.
 
@@ -112,6 +134,11 @@ in. Names work in either layout. Ideas: [`suggestions/common.txt`](suggestions/c
 - Converting a selection from Arabic to English reads لا as the `b` key, since text alone
   cannot say whether it was `gh`. Fixing the last word is always exact.
 - Autocorrect and address-bar suggestions can change text underneath it.
+- Copies over 5,000 characters are not kept, and one round of pasting puts at most 10,000
+  characters on screen.
+- A copy with an emoji or a tab is pasted but not swapped out by the next press, because
+  programs differ in how they delete it. Terminals and spreadsheets skip copies of several
+  lines.
 - In Excel, LibreOffice and WPS a selection of several lines is left alone, because a line
   break would leave the cell. Web spreadsheets such as Google Sheets cannot be told apart
   from other pages: do not convert a multi-line selection there.

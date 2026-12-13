@@ -39,6 +39,9 @@ pub enum Work {
     ReadSelection,
     /// Show that Qallab was paused or resumed.
     Paused(bool),
+    /// Send a key that does nothing: a paste key was swallowed, and without it
+    /// Windows would see Alt or Alt+Shift pressed alone.
+    Mask,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -92,6 +95,17 @@ impl Session {
     pub fn release_all(&mut self) {
         self.engine.release_all();
         self.gate.forget_down();
+    }
+
+    /// Whether keys lifted for a paste are still held on the keyboard.
+    pub fn has_lifted(&self) -> bool {
+        self.gate.has_lifted()
+    }
+
+    /// For when releases may have been made where we cannot see them, in an
+    /// administrator window: the lifted keys are not pressed again.
+    pub fn forget_lifted(&mut self) {
+        self.gate.forget_lifted();
     }
 
     /// The ticket of the only job still allowed to type.
@@ -148,10 +162,13 @@ impl Session {
         if let Some(id) = layout {
             self.engine.set_layout(id);
         }
-        let job = self
+        let mut job = self
             .engine
             .key(k)
             .map(|action| self.start(action, k.time_ms));
+        if self.engine.silent_paste() {
+            job = Some(self.job(k.time_ms, Work::Mask));
+        }
         let verdict = if self.engine.consumed() {
             Verdict::Hold
         } else {

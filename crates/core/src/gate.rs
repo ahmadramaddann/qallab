@@ -140,6 +140,12 @@ impl Gate {
         !self.lifted.is_empty()
     }
 
+    /// Gives up on pressing the lifted keys again: they may have been let go
+    /// where we could not see it.
+    pub fn forget_lifted(&mut self) {
+        self.lifted.clear();
+    }
+
     /// Takes back a press that was just let through, and queues the lifted keys
     /// ahead of it. All of them then wait to be drained.
     pub fn press_again(&mut self, k: KeyInput) {
