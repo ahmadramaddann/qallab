@@ -123,6 +123,13 @@ use qallab_core::keys::{KeyInput, scan};
 use qallab_core::shortcuts::{LocalTime, Shortcut};
 use qallab_core::table::KeyOut;
 
+pub const CTRL: u16 = scan::CTRL;
+pub const ALT: u16 = scan::ALT;
+pub const SHIFT: u16 = scan::LSHIFT;
+pub const ENTER: u16 = scan::ENTER;
+pub const ESC: u16 = scan::ESC;
+pub const V: u16 = 0x2F;
+
 pub const US: LayoutId = LayoutId(0x0409);
 pub const AR: LayoutId = LayoutId(0x0401);
 
@@ -187,6 +194,8 @@ pub struct Desk {
     pub shortcuts: Vec<Shortcut>,
     /// Selected text, at the end of `text`, that typing would replace.
     pub selected: Option<String>,
+    /// Codes of the events the engine kept from the editor.
+    pub swallowed: Vec<u16>,
     held: Vec<u16>,
     time: u64,
 }
@@ -207,6 +216,7 @@ impl Desk {
             actions: Vec::new(),
             shortcuts: Vec::new(),
             selected: None,
+            swallowed: Vec::new(),
             held: Vec::new(),
             time: 1000,
         }
@@ -225,6 +235,27 @@ impl Desk {
                 self.up(scan::LSHIFT);
             }
         }
+    }
+
+    /// Something is copied to the clipboard.
+    pub fn copy(&mut self, text: &str) {
+        self.engine.copied(text);
+    }
+
+    pub fn hold(&mut self, codes: &[u16]) {
+        for &code in codes {
+            self.down(code);
+        }
+    }
+
+    pub fn release(&mut self, codes: &[u16]) {
+        for &code in codes.iter().rev() {
+            self.up(code);
+        }
+    }
+
+    pub fn tap(&mut self, code: u16) {
+        self.press(code);
     }
 
     pub fn press(&mut self, code: u16) {
@@ -295,8 +326,12 @@ impl Desk {
             time_ms: self.time,
         };
         let action = self.engine.key(key);
+        let consumed = self.engine.consumed();
+        if consumed {
+            self.swallowed.push(code);
+        }
         // The editor gets the key before any replacement the engine asks for.
-        if down {
+        if down && !consumed {
             self.editor_key(code);
         }
         if let Some(action) = action {

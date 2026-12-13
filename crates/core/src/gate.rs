@@ -16,6 +16,8 @@ pub enum Verdict {
 #[derive(Debug, Default)]
 pub struct Gate {
     closed_at: Option<u64>,
+    /// How long it may stay closed.
+    limit_ms: u64,
     /// A replacement has been asked for and its held keys not yet taken back.
     acting: bool,
     /// Keys the program currently believes are down.
@@ -29,7 +31,7 @@ pub struct Gate {
 }
 
 impl Gate {
-    /// The longest the keyboard is ever held.
+    /// The longest the keyboard is held, unless a longer time is asked for.
     pub const LIMIT_MS: u64 = 500;
 
     pub fn new() -> Self {
@@ -88,8 +90,14 @@ impl Gate {
     /// Starts holding, for at most [`LIMIT_MS`](Self::LIMIT_MS) from now. If
     /// keys are already waiting, their wait is not made longer.
     pub fn close(&mut self, now_ms: u64) {
+        self.close_for(now_ms, Self::LIMIT_MS);
+    }
+
+    /// As [`close`](Self::close), for a job that needs longer to type.
+    pub fn close_for(&mut self, now_ms: u64, limit_ms: u64) {
         if self.held.is_empty() && self.returning.is_empty() {
             self.closed_at = Some(now_ms);
+            self.limit_ms = limit_ms;
         }
         self.acting = true;
         self.requeued = 0;
@@ -120,7 +128,7 @@ impl Gate {
     /// Whether the gate has been closed for too long and must be opened.
     pub fn expired(&self, now_ms: u64) -> bool {
         self.closed_at
-            .is_some_and(|at| now_ms.saturating_sub(at) > Self::LIMIT_MS)
+            .is_some_and(|at| now_ms.saturating_sub(at) > self.limit_ms)
     }
 
     /// Whether keys are held and the gate was closed more than `ms` ago.
@@ -133,7 +141,7 @@ impl Gate {
 
     /// When the gate will open by itself, if it is closed.
     pub fn deadline(&self) -> Option<u64> {
-        self.closed_at.map(|at| at + Self::LIMIT_MS)
+        self.closed_at.map(|at| at + self.limit_ms)
     }
 
     fn holding(&self, now_ms: u64) -> bool {

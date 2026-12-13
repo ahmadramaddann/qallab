@@ -13,6 +13,7 @@ crates/win    hooks, sending keys, layouts, focus, clipboard, tray
 |---|---|
 | `keys`, `table`, `convert` | Keys, what each key types per layout, conversion |
 | `memory` | The word being typed, as keys and characters |
+| `clips` | Recent copies for pasting, in memory only |
 | `gesture` | Double Shift and the other triggers |
 | `engine` | What one key event means: at most one `Action` |
 | `gate` | Holding keys while a replacement is written |

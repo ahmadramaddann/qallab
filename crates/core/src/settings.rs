@@ -1,7 +1,9 @@
 //! The settings file: `key = value`, one per line.
 
+use crate::clips::Clips;
 use crate::engine::{Hotkey, Options};
 use crate::gesture::Trigger;
+use crate::keys::scan;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Language {
@@ -50,6 +52,15 @@ fn apply(settings: &mut Settings, line: &str) -> Option<()> {
                 lower.parse().ok().filter(|ms| (100..=2000).contains(ms))?;
         }
         "pause-hotkey" => settings.options.pause = hotkey(&lower)?,
+        "paste-cycle" => settings.options.paste.cycle = paste_key(&lower)?,
+        "paste-add" => settings.options.paste.add = paste_key(&lower)?,
+        "paste-add-line" => settings.options.paste.add_line = paste_key(&lower)?,
+        "paste-history-size" => {
+            settings.options.clips_max = lower
+                .parse()
+                .ok()
+                .filter(|&size| size <= Clips::MAX_ITEMS)?;
+        }
         "layouts" => settings.layouts = Some(layouts(value)?),
         "ignore" => settings.ignore.extend(
             value
@@ -124,9 +135,10 @@ fn hotkey(value: &str) -> Option<Hotkey> {
     }
     let scan = match named_key(key) {
         Some(scan) => scan,
-        // A letter or digit alone, or with Shift, is ordinary typing.
-        None if ctrl || alt => typing_key(key)?,
-        None => return None,
+        // A letter, a digit or Enter alone, or with Shift, is ordinary typing.
+        None if !(ctrl || alt) => return None,
+        None if key == "enter" => scan::ENTER,
+        None => typing_key(key)?,
     };
     Some(Hotkey {
         ctrl,
@@ -134,6 +146,11 @@ fn hotkey(value: &str) -> Option<Hotkey> {
         alt,
         scan,
     })
+}
+
+/// A paste sequence lasts while Ctrl and Alt are held, so a key needs both.
+fn paste_key(value: &str) -> Option<Hotkey> {
+    hotkey(value).filter(|key| key.ctrl && key.alt)
 }
 
 fn layouts(value: &str) -> Option<(String, String)> {

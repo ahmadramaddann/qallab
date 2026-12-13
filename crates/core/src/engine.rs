@@ -4,6 +4,7 @@
 use std::collections::{BTreeSet, HashSet};
 use std::fmt;
 
+use crate::clips::Clips;
 use crate::convert::{Direction, convert_strokes, convert_text, direction};
 use crate::gesture::{Gesture, Gestures, Trigger};
 use crate::keys::{KeyInput, Modifier, Stroke, TYPING_SCANS, scan};
@@ -19,6 +20,9 @@ const MAX_SELECTION_CHARS: usize = 5000;
 
 /// The longest shortcut text that is typed.
 const MAX_EXPANSION_CHARS: usize = 1000;
+
+/// How many copies are kept unless the settings say otherwise.
+const DEFAULT_CLIPS: usize = 20;
 
 /// The operating system's name for a keyboard layout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -116,11 +120,71 @@ pub struct Hotkey {
     pub scan: u16,
 }
 
+/// The keys that paste recent copies. Each needs Ctrl and Alt: a paste
+/// sequence lasts while they are held.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PasteKeys {
+    /// Replace what was just pasted with the next older copy.
+    pub cycle: Hotkey,
+    /// Put the next older copy after it.
+    pub add: Hotkey,
+    /// Put the next older copy on a new line.
+    pub add_line: Hotkey,
+}
+
+impl Default for PasteKeys {
+    fn default() -> Self {
+        let with = |shift, scan| Hotkey {
+            ctrl: true,
+            shift,
+            alt: true,
+            scan,
+        };
+        Self {
+            cycle: with(false, 0x2F), // V
+            add: with(true, 0x2F),    // V
+            add_line: with(true, scan::ENTER),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Paste {
+    Cycle,
+    Add,
+    AddLine,
+}
+
+/// How far a paste sequence has got. It holds lengths, never text.
+#[derive(Debug, Clone, Copy)]
+struct Sequence {
+    /// The copy to use next; 0 is the newest.
+    next: usize,
+    /// Characters in the piece typed last. `None` when Backspace cannot be
+    /// trusted to take it back.
+    last: Option<usize>,
+    /// Characters that can be taken back.
+    total: usize,
+}
+
+impl Default for Sequence {
+    fn default() -> Self {
+        Self {
+            next: 0,
+            last: Some(0),
+            total: 0,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Options {
     pub trigger: Trigger,
     pub double_tap_ms: u64,
     pub pause: Hotkey,
+    pub paste: PasteKeys,
+    /// How many copies are kept; 0 turns paste history off.
+    pub clips_max: usize,
 }
 
 impl Default for Options {
@@ -134,6 +198,8 @@ impl Default for Options {
                 alt: false,
                 scan: 0x58, // F12
             },
+            paste: PasteKeys::default(),
+            clips_max: DEFAULT_CLIPS,
         }
     }
 }
@@ -158,6 +224,9 @@ pub struct Engine {
     altgr: bool,
     last_typed_ms: Option<u64>,
     restore: Option<Restore>,
+    clips: Clips,
+    /// The paste sequence in progress.
+    paste: Option<Sequence>,
     /// Selection gesture made; waiting for Ctrl and Shift to be released.
     selection_wanted: bool,
     /// [`Action::ReadSelection`] sent; waiting for the text.
@@ -169,6 +238,7 @@ pub struct Engine {
 impl Engine {
     pub fn new(options: Options, layouts: Option<Layouts>) -> Self {
         let gestures = Gestures::new(options.trigger, options.double_tap_ms);
+        let clips = Clips::new(options.clips_max);
         Self {
             options,
             layouts,
@@ -184,6 +254,8 @@ impl Engine {
             altgr: false,
             last_typed_ms: None,
             restore: None,
+            clips,
+            paste: None,
             selection_wanted: false,
             selection_asked: false,
             generation: 0,
@@ -193,7 +265,9 @@ impl Engine {
     /// Applies changed settings and forgets the word.
     pub fn set_options(&mut self, options: Options) {
         self.gestures = Gestures::new(options.trigger, options.double_tap_ms);
+        self.clips.set_max(options.clips_max);
         self.options = options;
+        self.paste = None;
         self.forget();
     }
 
@@ -213,6 +287,7 @@ impl Engine {
     /// Forgets everything about what was typed: a click, a change of window,
     /// keys sent by another program.
     pub fn reset(&mut self) {
+        self.paste = None;
         self.forget();
         self.gestures.cancel();
     }
@@ -230,6 +305,7 @@ impl Engine {
 
     pub fn focus(&mut self, field: Field) {
         self.field = field;
+        self.paste = None;
         if matches!(field, Field::Password | Field::Ignored) {
             self.forget();
         }
@@ -243,12 +319,29 @@ impl Engine {
 
     pub fn toggle_pause(&mut self) -> bool {
         self.paused = !self.paused;
+        self.paste = None;
         self.forget();
         self.paused
     }
 
     pub fn is_paused(&self) -> bool {
         self.paused
+    }
+
+    /// Something was copied to the clipboard. It is kept only when the place in
+    /// use is one Qallab may type in.
+    pub fn copied(&mut self, text: &str) {
+        // What was pasted is no longer the newest copy's neighbour.
+        self.paste = None;
+        if !self.paused && self.may_type() {
+            self.clips.add(text);
+        }
+    }
+
+    /// Empties the paste history.
+    pub fn clear_clips(&mut self) {
+        self.paste = None;
+        self.clips.clear();
     }
 
     /// Answers a [`Query`]. Does nothing if anything has happened since it
@@ -357,6 +450,18 @@ impl Engine {
             self.held.remove(&k.id());
             false
         };
+        // The program never saw this key go down, so its repeats are nothing.
+        if repeat && self.taken.contains(&k.id()) {
+            return None;
+        }
+        let ends_paste = match k.modifier() {
+            Some(Modifier::Ctrl | Modifier::Alt) => !k.down,
+            Some(Modifier::Win) => k.down,
+            Some(Modifier::Shift) | None => false,
+        };
+        if ends_paste {
+            self.paste = None;
+        }
         if k.down && matches!(k.modifier(), Some(Modifier::Alt | Modifier::Win)) {
             self.forget();
         }
@@ -370,10 +475,27 @@ impl Engine {
 
     /// A key other than a modifier went down.
     fn pressed(&mut self, k: KeyInput, repeat: bool, gesture: Option<Gesture>) -> Option<Action> {
-        if self.is_pause_hotkey(k) {
+        if self.matches(self.options.pause, k) {
             self.take(k);
             return (!repeat).then(|| Action::Paused(self.toggle_pause()));
         }
+        if let Some(paste) = self.paste_key(k)
+            && self.may_paste()
+        {
+            if repeat {
+                // Its first press went to the program, and so must its release.
+                self.consumed = true;
+                return None;
+            }
+            self.take(k);
+            return self.paste(paste);
+        }
+        if self.is_paste_undo(k) {
+            self.take(k);
+            return self.undo_paste();
+        }
+        // Any other key ends a paste sequence.
+        self.paste = None;
         if matches!(self.options.trigger, Trigger::Key(s) if s == k.scan) && !k.extended {
             if gesture.is_some_and(|g| self.wants(g)) {
                 self.take(k);
@@ -407,6 +529,95 @@ impl Engine {
     fn take(&mut self, k: KeyInput) {
         self.taken.insert(k.id());
         self.consumed = true;
+    }
+
+    fn paste_key(&self, k: KeyInput) -> Option<Paste> {
+        let keys = self.options.paste;
+        [
+            (keys.cycle, Paste::Cycle),
+            (keys.add, Paste::Add),
+            (keys.add_line, Paste::AddLine),
+        ]
+        .into_iter()
+        .find_map(|(hotkey, paste)| self.matches(hotkey, k).then_some(paste))
+    }
+
+    /// Whether the paste keys are Qallab's here. When not, the program gets them.
+    fn may_paste(&self) -> bool {
+        self.options.clips_max > 0 && !self.paused && self.may_type()
+    }
+
+    /// One press of a paste key.
+    fn paste(&mut self, paste: Paste) -> Option<Action> {
+        self.forget();
+        let mut sequence = self.paste.unwrap_or_default();
+        let action = self.paste_next(&mut sequence, paste);
+        self.paste = Some(sequence);
+        action
+    }
+
+    /// Types the next older copy, if there is one that can be typed here.
+    fn paste_next(&self, sequence: &mut Sequence, paste: Paste) -> Option<Action> {
+        // A line break runs a command in a terminal and leaves a spreadsheet
+        // cell, as a tab does.
+        let one_line = matches!(self.field, Field::Terminal | Field::Spreadsheet);
+        if paste == Paste::AddLine && one_line {
+            return None;
+        }
+        let erase = match paste {
+            Paste::Cycle => sequence.last?,
+            Paste::Add | Paste::AddLine => 0,
+        };
+        let mut at = sequence.next;
+        let item = loop {
+            let item = self.clips.get(at)?;
+            at += 1;
+            if !(one_line && item.contains(['\n', '\t'])) {
+                break item;
+            }
+        };
+        let text = match paste {
+            Paste::AddLine => format!("\n{item}"),
+            Paste::Cycle | Paste::Add => item.to_owned(),
+        };
+        sequence.next = at;
+        // A tab may move to another box, where Backspace erases something else.
+        if erasable_one_by_one(&text) && !text.contains('\t') {
+            let length = text.chars().count();
+            sequence.total = sequence.total - erase + length;
+            sequence.last = Some(length);
+        } else {
+            sequence.total = 0;
+            sequence.last = None;
+        }
+        Some(Action::Replace(Replacement {
+            erase,
+            text,
+            layout: None,
+        }))
+    }
+
+    /// Esc during a sequence, with its Ctrl and Alt still held.
+    fn is_paste_undo(&self, k: KeyInput) -> bool {
+        self.paste.is_some()
+            && k.scan == scan::ESC
+            && !k.extended
+            && self.holds(Modifier::Ctrl)
+            && self.holds(Modifier::Alt)
+            && !self.holds(Modifier::Win)
+    }
+
+    /// Erases what the sequence typed, as far as it can be counted.
+    fn undo_paste(&mut self) -> Option<Action> {
+        let total = self.paste.take()?.total;
+        self.forget();
+        (total > 0).then(|| {
+            Action::Replace(Replacement {
+                erase: total,
+                text: String::new(),
+                layout: None,
+            })
+        })
     }
 
     /// Whether a gesture made here is meant for Qallab.
@@ -545,13 +756,13 @@ impl Engine {
         }
     }
 
-    fn is_pause_hotkey(&self, k: KeyInput) -> bool {
-        let pause = self.options.pause;
-        k.scan == pause.scan
+    /// Whether this key, with exactly these modifiers, is the hotkey.
+    fn matches(&self, hotkey: Hotkey, k: KeyInput) -> bool {
+        k.scan == hotkey.scan
             && !k.extended
-            && self.holds(Modifier::Ctrl) == pause.ctrl
-            && self.holds(Modifier::Shift) == pause.shift
-            && self.holds(Modifier::Alt) == pause.alt
+            && self.holds(Modifier::Ctrl) == hotkey.ctrl
+            && self.holds(Modifier::Shift) == hotkey.shift
+            && self.holds(Modifier::Alt) == hotkey.alt
             && !self.holds(Modifier::Win)
     }
 

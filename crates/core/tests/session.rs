@@ -455,6 +455,25 @@ fn a_stuck_typist_still_frees_the_keyboard_at_the_limit() {
 const F5: u16 = 0x3F;
 const ALT: u16 = 0x38;
 
+#[test]
+fn a_second_paste_press_waits_for_the_first_item() {
+    const V: u16 = 0x2F;
+    let mut r = Rig::new();
+    r.session.engine_mut().copied("one");
+    r.session.engine_mut().copied("two");
+    r.down(CTRL);
+    r.down(ALT);
+    for _ in 0..2 {
+        assert!(!r.down(V));
+        assert!(!r.up(V));
+    }
+    assert_eq!(r.text, "", "nothing is typed yet");
+    r.run_all();
+    assert_eq!(r.text, "one");
+    assert!(r.up(ALT));
+    assert!(r.up(CTRL));
+}
+
 /// Otherwise Ctrl+Shift+F12 would also open Print in Word.
 #[test]
 fn the_pause_hotkey_never_reaches_the_program() {

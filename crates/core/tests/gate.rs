@@ -185,6 +185,20 @@ fn closing_again_does_not_extend_the_wait_of_a_held_key() {
     assert!(gate.expired(501));
 }
 
+/// A long copy takes longer than the usual limit to type.
+#[test]
+fn close_for_holds_longer() {
+    let mut gate = Gate::new();
+    gate.close_for(0, 3_000);
+    assert_eq!(gate.deadline(), Some(3_000));
+    assert_eq!(gate.observe(&down(A, 2_999)), Verdict::Hold);
+    assert_eq!(gate.observe(&down(B, 3_001)), Verdict::Pass);
+    gate.drain();
+    gate.open();
+    gate.close(4_000);
+    assert_eq!(gate.deadline(), Some(4_000 + Gate::LIMIT_MS));
+}
+
 #[test]
 fn closing_again_with_nothing_held_restarts_the_limit() {
     let mut gate = Gate::new();
