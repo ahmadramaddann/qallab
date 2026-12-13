@@ -22,6 +22,7 @@
 - Default keys: Ctrl+Alt+V cycle, Ctrl+Alt+Shift+V add, Ctrl+Alt+Shift+Enter add on a new line; all changeable.
 - A line break is typed as Shift+Enter and counts as one character when erasing; in `Terminal` fields, items containing a line break are skipped.
 - The clipboard's contents are never changed by pasting.
+- One paste sequence puts at most 10,000 characters on screen; a press that would pass that does nothing.
 - One exception to v1's "keys held at most 500 ms": while a pasted item is being typed, keys wait until it is finished, for at most 500 ms + 3 ms per character erased or typed. A click or change of window stops the typing and releases them.
 
 ## Review Focus

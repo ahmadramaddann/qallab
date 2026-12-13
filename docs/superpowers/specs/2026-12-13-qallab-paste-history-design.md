@@ -56,6 +56,8 @@ held. Each press moves one step back in the history (newest first):
   `paste-add-line`), because Word and Excel use Ctrl+Alt+V for Paste Special.
 - AltGr+V is a typing key, not this hotkey (AltGr is reported as Ctrl+Alt).
 - Past the oldest item, the next press does nothing (no wrap-around).
+- One sequence puts at most 10,000 characters on screen, so Esc never holds the keyboard
+  for long; a press that would pass that does nothing (author's choice, 2026-12-13).
 - Any click, focus change, or other key ends the sequence, as it forgets the last word.
 
 ## History

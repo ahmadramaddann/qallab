@@ -450,3 +450,33 @@ fn a_dropped_waiting_copy_is_not_recorded() {
         assert_eq!(d.text, "");
     }
 }
+
+/// Otherwise Esc after many adds could hold the keyboard for minutes.
+#[test]
+fn a_sequence_holds_at_most_10_000_characters() {
+    let (first, second) = ("a".repeat(5_000), "b".repeat(4_999));
+    let mut d = copied(&["dd", "c", &second, &first]);
+    d.hold(&[CTRL, ALT, SHIFT]);
+    d.tap(V);
+    d.tap(V);
+    d.tap(V);
+    assert_eq!(d.text.len(), 10_000, "exactly the limit is allowed");
+    d.swallowed.clear();
+    d.tap(V);
+    assert_eq!(d.text.len(), 10_000);
+    assert_eq!(d.swallowed, [V, V]);
+    d.tap(ESC);
+    assert_eq!(d.text, "");
+}
+
+/// What Esc cannot take back still counts towards the limit.
+#[test]
+fn text_that_cannot_be_erased_counts_towards_the_limit() {
+    let (first, second) = ("a".repeat(5_000), "b".repeat(5_000));
+    let mut d = copied(&[&first, &second, "\u{1F44D}"]);
+    d.hold(&[CTRL, ALT, SHIFT]);
+    d.tap(V);
+    d.tap(V);
+    d.tap(V);
+    assert_eq!(d.text.chars().count(), 5_001);
+}

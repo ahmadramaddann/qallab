@@ -21,6 +21,10 @@ const MAX_SELECTION_CHARS: usize = 5000;
 /// The longest shortcut text that is typed.
 const MAX_EXPANSION_CHARS: usize = 1000;
 
+/// The most one paste sequence puts on screen, so that Esc, which erases it all,
+/// never holds the keyboard for long.
+const MAX_SEQUENCE_CHARS: usize = 10_000;
+
 /// How many copies are kept unless the settings say otherwise.
 const DEFAULT_CLIPS: usize = 20;
 
@@ -178,6 +182,8 @@ struct Sequence {
     last: Option<usize>,
     /// Characters that can be taken back.
     total: usize,
+    /// Characters on screen from this sequence, whether or not they can be.
+    length: usize,
 }
 
 impl Default for Sequence {
@@ -186,6 +192,7 @@ impl Default for Sequence {
             next: 0,
             last: Some(0),
             total: 0,
+            length: 0,
         }
     }
 }
@@ -628,10 +635,14 @@ impl Engine {
             Paste::AddLine => format!("\n{item}"),
             Paste::Cycle | Paste::Add => item.to_owned(),
         };
+        let length = text.chars().count();
+        if sequence.length - erase + length > MAX_SEQUENCE_CHARS {
+            return None;
+        }
+        sequence.length = sequence.length - erase + length;
         sequence.next = at;
         // A tab may move to another box, where Backspace erases something else.
         if erasable_one_by_one(&text) && !text.contains('\t') {
-            let length = text.chars().count();
             sequence.total = sequence.total - erase + length;
             sequence.last = Some(length);
         } else {
