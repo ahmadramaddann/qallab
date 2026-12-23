@@ -145,7 +145,7 @@ pub fn worker(jobs: Receiver<WorkerJob>, hook: HookSender, ignore: Arc<Mutex<Vec
     }
 }
 
-fn local_time() -> LocalTime {
+pub fn local_time() -> LocalTime {
     // SAFETY: no arguments.
     let now = unsafe { GetLocalTime() };
     LocalTime {

@@ -115,6 +115,7 @@ impl Tray {
         if let Ok(mut ignore) = self.ignore.lock() {
             *ignore = settings.ignore;
         }
+        window::set_layouts(pair.clone());
         self.hook.send(ToHook::Configure(Box::new(Config {
             options: settings.options,
             layouts: pair,
@@ -431,6 +432,8 @@ unsafe extern "system" fn window_proc(
         }
         WM_TIMER => {
             with(|tray| tray.reload(false));
+            // The shortcuts file may have been edited by hand.
+            window::tick();
         }
         // Lock (7) and unlock (8).
         WM_WTSSESSION_CHANGE if matches!(wparam.0, 7 | 8) => {

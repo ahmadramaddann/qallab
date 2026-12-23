@@ -129,8 +129,6 @@ fn replace_old_example(path: &Path) -> io::Result<()> {
 }
 
 /// Why the shortcuts file was not saved.
-// Used by the window from the next task on.
-#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SaveError {
     /// Someone else changed it since it was read.
@@ -140,8 +138,6 @@ pub enum SaveError {
     Io,
 }
 
-// Used by the window from the next task on.
-#[cfg_attr(not(test), allow(dead_code))]
 /// The shortcuts file's text: empty if there is none, `None` if it is there
 /// but cannot be read.
 pub fn load_shortcuts(path: &Path) -> Option<String> {
@@ -151,8 +147,6 @@ pub fn load_shortcuts(path: &Path) -> Option<String> {
     }
 }
 
-// Used by the window from the next task on.
-#[cfg_attr(not(test), allow(dead_code))]
 /// Saves `new` if the file still says `loaded`. The file is replaced in one
 /// step, so it is never left half written.
 pub fn save_shortcuts(path: &Path, loaded: &str, new: &str) -> Result<(), SaveError> {

@@ -1,6 +1,7 @@
 //! Everything Qallap says, in Arabic and English.
 
 use qallap_core::settings::Language;
+use qallap_core::shortcuts_doc::Refusal;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Lang {
@@ -78,6 +79,97 @@ pub fn try_label(lang: Lang) -> &'static str {
     match lang {
         Lang::Arabic => "جرّب هنا: اكتب lvpfh ثم اضغط Shift مرتين",
         Lang::English => "Try here: type lvpfh, then press Shift twice",
+    }
+}
+
+/// The words inside the window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Text {
+    YouType,
+    YouGet,
+    Name,
+    Output,
+    InsertDate,
+    InsertTime,
+    Add,
+    SaveChange,
+    Delete,
+    ConfirmDelete,
+    ChooseRow,
+    Unreadable,
+    Changed,
+    NotSaved,
+    Saved,
+}
+
+#[cfg(test)]
+const TEXTS: [Text; 15] = [
+    Text::YouType,
+    Text::YouGet,
+    Text::Name,
+    Text::Output,
+    Text::InsertDate,
+    Text::InsertTime,
+    Text::Add,
+    Text::SaveChange,
+    Text::Delete,
+    Text::ConfirmDelete,
+    Text::ChooseRow,
+    Text::Unreadable,
+    Text::Changed,
+    Text::NotSaved,
+    Text::Saved,
+];
+
+pub fn say(text: Text, lang: Lang) -> &'static str {
+    let (arabic, english) = match text {
+        Text::YouType => ("تكتب", "You type"),
+        Text::YouGet => ("فيظهر", "You get"),
+        Text::Name => ("الاسم (ثم مسافة)", "Name (then Space)"),
+        Text::Output => ("النص الذي يظهر", "Text that appears"),
+        Text::InsertDate => ("أدرج التاريخ", "Insert date"),
+        Text::InsertTime => ("أدرج الوقت", "Insert time"),
+        Text::Add => ("أضف", "Add"),
+        Text::SaveChange => ("احفظ التعديل", "Save change"),
+        Text::Delete => ("احذف", "Delete"),
+        Text::ConfirmDelete => ("أتحذف هذا الاختصار؟", "Delete this shortcut?"),
+        Text::ChooseRow => ("اختر سطرًا من الجدول أولًا.", "Choose a row first."),
+        Text::Unreadable => (
+            "تعذّرت قراءة shortcuts.txt، فلن نغيّره.",
+            "shortcuts.txt cannot be read, so it is left alone.",
+        ),
+        Text::Changed => (
+            "تغيّر الملف خارج البرنامج فأُعيد تحميله. أعد المحاولة.",
+            "The file changed outside Qallap and was reloaded. Try again.",
+        ),
+        Text::NotSaved => ("تعذّر الحفظ.", "Could not save."),
+        Text::Saved => ("حُفظ.", "Saved."),
+    };
+    match lang {
+        Lang::Arabic => arabic,
+        Lang::English => english,
+    }
+}
+
+/// Why a shortcut was not added or changed.
+pub fn refusal(why: &Refusal, lang: Lang) -> String {
+    let arabic = lang == Lang::Arabic;
+    let pick = |ar: &str, en: &str| if arabic { ar } else { en }.to_owned();
+    match why {
+        Refusal::EmptyName => pick("اكتب اسمًا للاختصار.", "Give the shortcut a name."),
+        Refusal::BadName(name) if arabic => {
+            format!("«{name}»: الاسم بلا مسافات ولا = ولا يبدأ بـ #.")
+        }
+        Refusal::BadName(name) => format!("\"{name}\": no spaces or =, and no # at the start."),
+        Refusal::Taken(name) if arabic => format!("«{name}» مستعمل في اختصار آخر."),
+        Refusal::Taken(name) => format!("\"{name}\" is already used by another shortcut."),
+        Refusal::EmptyText => pick("اكتب النص الذي يظهر.", "Give the text that should appear."),
+        Refusal::LineBreak => pick("النص سطر واحد.", "The text must be one line."),
+        Refusal::TooLong => pick(
+            "النص أطول من 1000 حرف.",
+            "The text is over 1000 characters.",
+        ),
+        Refusal::NoSuchLine => pick("لم يعد هذا السطر موجودًا.", "That row is no longer there."),
     }
 }
 
@@ -179,6 +271,37 @@ mod tests {
             assert!(try_label(lang).contains("Shift"), "{lang:?}");
         }
         assert_ne!(try_label(Lang::Arabic), try_label(Lang::English));
+    }
+
+    #[test]
+    fn every_window_text_has_both_languages() {
+        for text in TEXTS {
+            let (arabic, english) = (say(text, Lang::Arabic), say(text, Lang::English));
+            assert!(!arabic.is_empty() && !english.is_empty(), "{text:?}");
+            assert_ne!(arabic, english, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn every_refusal_is_said_in_both_languages() {
+        let all = [
+            Refusal::EmptyName,
+            Refusal::BadName("x".into()),
+            Refusal::Taken("x".into()),
+            Refusal::EmptyText,
+            Refusal::LineBreak,
+            Refusal::TooLong,
+            Refusal::NoSuchLine,
+        ];
+        for why in &all {
+            let arabic = refusal(why, Lang::Arabic);
+            let english = refusal(why, Lang::English);
+            assert!(!arabic.is_empty() && !english.is_empty(), "{why:?}");
+            assert_ne!(arabic, english, "{why:?}");
+        }
+        for lang in [Lang::Arabic, Lang::English] {
+            assert!(refusal(&Refusal::Taken("jz".into()), lang).contains("jz"));
+        }
     }
 
     #[test]
