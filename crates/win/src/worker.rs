@@ -150,7 +150,15 @@ pub fn worker(
             } => {
                 sleep(Duration::from_millis(delay_ms));
                 let ignore = ignore.lock().map(|list| list.clone()).unwrap_or_default();
-                let field = focus::classify(window, &ignore);
+                let mut attempts = 0;
+                let field = loop {
+                    let (field, password) = focus::classify(window, &ignore);
+                    let Some(ms) = focus::retry_after(password, attempts) else {
+                        break field;
+                    };
+                    attempts += 1;
+                    sleep(Duration::from_millis(ms));
+                };
                 hook.send(ToHook::Classified { seq, field });
             }
             WorkerJob::Lookup { ticket } => {
