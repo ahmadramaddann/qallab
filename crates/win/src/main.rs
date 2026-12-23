@@ -14,6 +14,9 @@ mod harden;
 mod hook;
 mod layouts;
 mod paths;
+#[cfg(test)]
+#[path = "../res.rs"]
+mod res;
 mod selection;
 mod send;
 mod strings;

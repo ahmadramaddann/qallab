@@ -2,6 +2,14 @@
 
 All notable changes to Qallab are listed here.
 
+## [0.2.2] - pre-release
+
+- A new program icon, ق and Q turning into each other, for the program file,
+  its window and the installer. The tray icon is unchanged.
+- The program file carries its name and version.
+
+Windows will warn before running it, since it is not signed yet.
+
 ## [0.2.1] - pre-release
 
 - "How to use" explains each feature step by step, with examples, and scrolls.

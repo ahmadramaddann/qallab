@@ -10,6 +10,7 @@ use windows::Win32::Graphics::Gdi::{
     CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, COLOR_BTNFACE, CreateFontW, DEFAULT_CHARSET,
     DeleteObject, FW_NORMAL, GetSysColorBrush, HFONT, OUT_DEFAULT_PRECIS,
 };
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Controls::{
     EM_REPLACESEL, ICC_LISTVIEW_CLASSES, ICC_TAB_CLASSES, INITCOMMONCONTROLSEX,
     InitCommonControlsEx, LVCF_TEXT, LVCF_WIDTH, LVCOLUMNW, LVIF_TEXT, LVITEMW, LVM_DELETEALLITEMS,
@@ -24,11 +25,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, ES_AUTOHSCROLL, ES_AUTOVSCROLL, ES_MULTILINE,
     ES_READONLY, ES_WANTRETURN, GetClientRect, GetDlgItem, GetNextDlgTabItem, GetWindowRect,
     GetWindowTextLengthW, GetWindowTextW, HMENU, IDC_ARROW, IDCANCEL, IDNO, IDOK, IDYES,
-    IsDialogMessageW, LoadCursorW, MB_DEFBUTTON2, MB_ICONQUESTION, MB_RIGHT, MB_RTLREADING,
-    MB_YESNO, MSG, MessageBoxW, RegisterClassW, SW_HIDE, SW_SHOW, SW_SHOWNORMAL, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOZORDER, SendMessageW, SetForegroundWindow, SetWindowPos, SetWindowTextW,
-    ShowWindow, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE, WM_COMMAND, WM_DESTROY, WM_DPICHANGED,
-    WM_NEXTDLGCTL, WM_NOTIFY, WM_SETFONT, WM_SIZE, WNDCLASSW, WS_BORDER, WS_CHILD,
+    IsDialogMessageW, LoadCursorW, LoadIconW, MB_DEFBUTTON2, MB_ICONQUESTION, MB_RIGHT,
+    MB_RTLREADING, MB_YESNO, MSG, MessageBoxW, RegisterClassW, SW_HIDE, SW_SHOW, SW_SHOWNORMAL,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SendMessageW, SetForegroundWindow, SetWindowPos,
+    SetWindowTextW, ShowWindow, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE, WM_COMMAND, WM_DESTROY,
+    WM_DPICHANGED, WM_NEXTDLGCTL, WM_NOTIFY, WM_SETFONT, WM_SIZE, WNDCLASSW, WS_BORDER, WS_CHILD,
     WS_EX_CLIENTEDGE, WS_EX_LAYOUTRTL, WS_OVERLAPPEDWINDOW, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
 };
 use windows::core::{HSTRING, PCWSTR, PWSTR, w};
@@ -39,6 +40,8 @@ use crate::worker::local_time;
 use crate::{paths, util};
 
 const CLASS: PCWSTR = w!("QallapWindow");
+/// `ICON_ID` in `res.rs`.
+const APP_ICON: usize = 1;
 const ID_TRY_LABEL: i32 = 100;
 const ID_TRY_BOX: i32 = 101;
 const ID_LIST: i32 = 103;
@@ -277,6 +280,12 @@ fn create(lang: Lang, at: Option<RECT>) -> windows::core::Result<()> {
             lpfnWndProc: Some(window_proc),
             lpszClassName: CLASS,
             hCursor: LoadCursorW(None, IDC_ARROW)?,
+            // The program's own icon; none in a test build.
+            hIcon: LoadIconW(
+                Some(GetModuleHandleW(None)?.into()),
+                PCWSTR(APP_ICON as *const u16),
+            )
+            .unwrap_or_default(),
             hbrBackground: GetSysColorBrush(COLOR_BTNFACE),
             ..Default::default()
         };

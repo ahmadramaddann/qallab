@@ -24,6 +24,9 @@ SolidCompression=yes
 AppMutex=Local\Qallap,Local\Qallab
 CloseApplications=yes
 UninstallDisplayIcon={app}\qallap.exe
+SetupIconFile=..\crates\win\assets\qallap.ico
+VersionInfoVersion={#Version}
+VersionInfoProductName=Qallap
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
