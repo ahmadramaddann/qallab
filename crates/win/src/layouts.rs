@@ -182,6 +182,25 @@ mod sys {
     }
 }
 
+/// The letter on the tray icon for the layout being typed in; `last` when
+/// Windows will not say.
+pub fn glyph(layout: Option<LayoutId>, last: char) -> char {
+    match layout {
+        // The low ten bits of a layout id are its language; 1 is Arabic.
+        Some(layout) if layout.0 & 0x3FF == 0x01 => 'ق',
+        Some(_) => 'Q',
+        None => last,
+    }
+}
+
+/// How solid the pixel at `x`, `y` of a filled circle of width `size` is.
+pub fn circle_alpha(x: i32, y: i32, size: i32) -> u32 {
+    // In half pixels, so that the centre is a whole number.
+    let (dx, dy) = (2 * x + 1 - size, 2 * y + 1 - size);
+    let outside = f64::from(dx * dx + dy * dy).sqrt() - f64::from(size);
+    ((0.5 - outside / 2.0).clamp(0.0, 1.0) * 255.0) as u32
+}
+
 #[cfg(test)]
 mod tests {
     use qallap_core::engine::LayoutId;
@@ -191,6 +210,22 @@ mod tests {
     const A: LayoutId = LayoutId(1);
     const B: LayoutId = LayoutId(2);
     const C: LayoutId = LayoutId(3);
+
+    #[test]
+    fn the_icon_is_a_circle() {
+        assert_eq!(circle_alpha(16, 16, 32), 255);
+        assert_eq!(circle_alpha(0, 0, 32), 0);
+        assert_eq!(circle_alpha(31, 31, 32), 0);
+        assert!(circle_alpha(16, 0, 32) > 200);
+    }
+
+    #[test]
+    fn the_icon_letter_follows_the_layout() {
+        assert_eq!(glyph(Some(LayoutId(0x0401_0401)), 'Q'), 'ق');
+        assert_eq!(glyph(Some(LayoutId(0x3801_3801)), 'Q'), 'ق');
+        assert_eq!(glyph(Some(LayoutId(0x0409_0409)), 'ق'), 'Q');
+        assert_eq!(glyph(None, 'ق'), 'ق');
+    }
 
     #[test]
     fn the_first_two_are_the_pair() {

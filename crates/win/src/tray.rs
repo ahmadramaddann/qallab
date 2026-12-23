@@ -42,6 +42,7 @@ use windows::core::{HSTRING, PCWSTR, w};
 
 use crate::clipboard;
 use crate::hook::{Config, HookSender, ToHook};
+use crate::layouts::circle_alpha;
 use crate::strings::{self, ITEMS, Item, Lang};
 use crate::window::{self, Tab};
 use crate::{layouts, paths, util};
@@ -55,6 +56,10 @@ pub const WM_APP_PAUSED: u32 = WM_APP + 2;
 const NIN_KEYSELECT: u32 = NIN_SELECT | 1;
 /// How often the settings file and the layouts are looked at.
 const RELOAD_MS: u32 = 2_000;
+const RELOAD_TIMER: usize = 1;
+/// How often the typing language is looked at. Windows sends no notice of it.
+const LANGUAGE_MS: u32 = 400;
+const LANGUAGE_TIMER: usize = 2;
 
 const RUN_KEY: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
 const RUN_VALUE: PCWSTR = w!("Qallap");
@@ -65,8 +70,10 @@ struct Tray {
     hook: HookSender,
     ignore: Arc<Mutex<Vec<String>>>,
     window: HWND,
-    /// Running and paused.
-    icons: [HICON; 2],
+    /// [running, paused] for ق, then for Q.
+    icons: [[HICON; 2]; 2],
+    /// The letter shown: the language last typed in.
+    letter: char,
     lang: Lang,
     paused: bool,
     conversion_on: bool,
@@ -132,7 +139,7 @@ impl Tray {
             uID: 1,
             uFlags: NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP,
             uCallbackMessage: WM_APP_TRAY,
-            hIcon: self.icons[usize::from(self.paused)],
+            hIcon: self.icons[usize::from(self.letter == 'Q')][usize::from(self.paused)],
             ..Default::default()
         };
         let tip = strings::tooltip(self.lang, self.conversion_on, self.paused, &self.bad_lines);
@@ -157,8 +164,8 @@ impl Tray {
     }
 }
 
-/// A square with the letter ق, drawn so that no image files are needed.
-fn draw_icon(background: u32) -> windows::core::Result<HICON> {
+/// A circle with a letter in it, drawn so that no image files are needed.
+fn draw_icon(glyph: char, background: u32) -> windows::core::Result<HICON> {
     const SIZE: i32 = 32;
     // SAFETY: every object made here is released here, except the icon.
     unsafe {
@@ -187,7 +194,7 @@ fn draw_icon(background: u32) -> windows::core::Result<HICON> {
         let brush = CreateSolidBrush(windows::Win32::Foundation::COLORREF(background));
         FillRect(dc, &area, brush);
         let font = CreateFontW(
-            30,
+            26,
             0,
             0,
             0,
@@ -205,18 +212,23 @@ fn draw_icon(background: u32) -> windows::core::Result<HICON> {
         let previous_font = SelectObject(dc, font.into());
         SetBkMode(dc, TRANSPARENT);
         SetTextColor(dc, windows::Win32::Foundation::COLORREF(0x00FF_FFFF));
-        let mut letter = [u16::try_from('ق').unwrap_or_default()];
-        area.top = -5;
+        let mut letter = [u16::try_from(glyph).unwrap_or_default()];
+        // The tail of ق hangs low; Q sits nearly centred.
+        area.top = if glyph == 'ق' { -5 } else { -1 };
         DrawTextW(
             dc,
             &mut letter,
             &mut area,
             DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP,
         );
-        // GDI leaves the alpha channel empty: make the square opaque.
+        // GDI leaves the alpha channel empty: opaque inside the circle, clear
+        // outside it, with a soft edge.
         let pixels = std::slice::from_raw_parts_mut(bits.cast::<u32>(), (SIZE * SIZE) as usize);
-        for pixel in pixels {
-            *pixel |= 0xFF00_0000;
+        for (index, pixel) in pixels.iter_mut().enumerate() {
+            let alpha = circle_alpha(index as i32 % SIZE, index as i32 / SIZE, SIZE);
+            // Windows expects the colours already multiplied by the alpha.
+            let fade = |shift: u32| (((*pixel >> shift) & 0xFF) * alpha / 255) << shift;
+            *pixel = (alpha << 24) | fade(16) | fade(8) | fade(0);
         }
         let mask_bits = [0u8; (SIZE * SIZE / 8) as usize];
         let mask = CreateBitmap(SIZE, SIZE, 1, 1, Some(mask_bits.as_ptr().cast()));
@@ -433,6 +445,21 @@ unsafe extern "system" fn window_proc(
                 tray.notify(NIM_MODIFY);
             });
         }
+        WM_TIMER if wparam.0 == LANGUAGE_TIMER => {
+            // The taskbar and our menu are no place to type: keep the letter.
+            let foreground = util::foreground();
+            let layout = (foreground != window.0 as isize
+                && !util::class_of(foreground).starts_with("Shell_"))
+            .then(layouts::current)
+            .flatten();
+            with(|tray| {
+                let letter = layouts::glyph(layout, tray.letter);
+                if letter != tray.letter {
+                    tray.letter = letter;
+                    tray.notify(NIM_MODIFY);
+                }
+            });
+        }
         WM_TIMER => {
             with(|tray| tray.reload(false));
             // The shortcuts file may have been edited by hand.
@@ -495,12 +522,19 @@ pub fn run(
         let _ = paths::ensure_files_in(&dir);
     }
     // Colours are 0x00BBGGRR: teal when running, grey when paused.
-    let icons = [draw_icon(0x006E_760F)?, draw_icon(0x0080_8080)?];
+    let pair = |glyph| -> windows::core::Result<[HICON; 2]> {
+        Ok([
+            draw_icon(glyph, 0x006E_760F)?,
+            draw_icon(glyph, 0x0080_8080)?,
+        ])
+    };
+    let icons = [pair('ق')?, pair('Q')?];
     let mut tray = Tray {
         hook,
         ignore,
         window,
         icons,
+        letter: 'ق',
         lang: Lang::English,
         paused: false,
         conversion_on: false,
@@ -527,7 +561,8 @@ pub fn run(
     // SAFETY: the window is ours; the message is valid for each call.
     unsafe {
         let _ = WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION);
-        SetTimer(Some(window), 1, RELOAD_MS, None);
+        SetTimer(Some(window), RELOAD_TIMER, RELOAD_MS, None);
+        SetTimer(Some(window), LANGUAGE_TIMER, LANGUAGE_MS, None);
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
             // Tab and Esc in our window.
