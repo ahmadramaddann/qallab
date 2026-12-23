@@ -1,0 +1,26 @@
+name: Bug / خلل
+description: Something did not work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "**Do not paste real typed text or passwords.** Use made-up examples. لا تلصق نصًا حقيقيًا أو كلمات مرور."
+  - type: textarea
+    attributes:
+      label: What happened, and what did you expect? / ماذا حدث؟ وماذا توقعت؟
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: In which program? / في أي برنامج؟
+  - type: input
+    attributes:
+      label: Windows version / إصدار ويندوز
+      placeholder: Windows 11 24H2
+  - type: input
+    attributes:
+      label: Keyboard layouts / تخطيطات لوحة المفاتيح
+      placeholder: Arabic (101) + US
+  - type: input
+    attributes:
+      label: Qallap version / إصدار قلّاب

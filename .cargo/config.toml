@@ -1,0 +1,3 @@
+# One executable with no runtime to install: link the C runtime statically.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

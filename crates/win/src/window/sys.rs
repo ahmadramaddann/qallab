@@ -1,0 +1,851 @@
+//! The window itself: Win32 controls on the tray's thread.
+
+use std::cell::{Cell, RefCell};
+use std::path::PathBuf;
+
+use qallap_core::engine::{Layouts, Options};
+use qallap_core::shortcuts_doc::{Entry, Refusal, ShortcutsDoc};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Graphics::Gdi::{
+    CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, COLOR_BTNFACE, CreateFontW, DEFAULT_CHARSET,
+    DeleteObject, FW_NORMAL, GetSysColorBrush, HFONT, OUT_DEFAULT_PRECIS,
+};
+use windows::Win32::UI::Controls::{
+    EM_REPLACESEL, ICC_LISTVIEW_CLASSES, ICC_TAB_CLASSES, INITCOMMONCONTROLSEX,
+    InitCommonControlsEx, LVCF_TEXT, LVCF_WIDTH, LVCOLUMNW, LVIF_TEXT, LVITEMW, LVM_DELETEALLITEMS,
+    LVM_GETNEXTITEM, LVM_INSERTCOLUMNW, LVM_INSERTITEMW, LVM_SETCOLUMNWIDTH,
+    LVM_SETEXTENDEDLISTVIEWSTYLE, LVM_SETITEMTEXTW, LVN_ITEMCHANGED, LVNI_SELECTED,
+    LVS_EX_FULLROWSELECT, LVS_NOSORTHEADER, LVS_REPORT, LVS_SHOWSELALWAYS, LVS_SINGLESEL, NMHDR,
+    TCIF_TEXT, TCITEMW, TCM_GETCURSEL, TCM_INSERTITEMW, TCM_SETCURSEL, TCN_SELCHANGE,
+};
+use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow};
+use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, GetFocus, SetFocus};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CreateWindowExW, DefWindowProcW, DestroyWindow, ES_AUTOHSCROLL, ES_AUTOVSCROLL, ES_MULTILINE,
+    ES_READONLY, ES_WANTRETURN, GetClientRect, GetDlgItem, GetNextDlgTabItem, GetWindowRect,
+    GetWindowTextLengthW, GetWindowTextW, HMENU, IDC_ARROW, IDCANCEL, IDNO, IDOK, IDYES,
+    IsDialogMessageW, LoadCursorW, MB_DEFBUTTON2, MB_ICONQUESTION, MB_RIGHT, MB_RTLREADING,
+    MB_YESNO, MSG, MessageBoxW, RegisterClassW, SW_HIDE, SW_SHOW, SW_SHOWNORMAL, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOZORDER, SendMessageW, SetForegroundWindow, SetWindowPos, SetWindowTextW,
+    ShowWindow, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE, WM_COMMAND, WM_DESTROY, WM_DPICHANGED,
+    WM_NEXTDLGCTL, WM_NOTIFY, WM_SETFONT, WM_SIZE, WNDCLASSW, WS_BORDER, WS_CHILD,
+    WS_EX_CLIENTEDGE, WS_EX_LAYOUTRTL, WS_OVERLAPPEDWINDOW, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
+};
+use windows::core::{HSTRING, PCWSTR, PWSTR, w};
+
+use super::{Tab, keeps_a_name, rows, scale};
+use crate::strings::{self, Lang, Text};
+use crate::worker::local_time;
+use crate::{paths, util};
+
+const CLASS: PCWSTR = w!("QallapWindow");
+const ID_TRY_LABEL: i32 = 100;
+const ID_TRY_BOX: i32 = 101;
+const ID_LIST: i32 = 103;
+const ID_NAME_LABEL: i32 = 104;
+const ID_EQUALS: i32 = 105;
+const ID_NAME: i32 = 106;
+const ID_OUTPUT_LABEL: i32 = 107;
+const ID_OUTPUT: i32 = 108;
+const ID_DATE: i32 = 109;
+const ID_TIME: i32 = 110;
+const ID_ADD: i32 = 111;
+const ID_SAVE: i32 = 112;
+const ID_DELETE: i32 = 113;
+const ID_MESSAGE: i32 = 114;
+const ID_TABS: i32 = 115;
+const ID_LANGUAGE: i32 = 116;
+const ID_HOW_TO: i32 = 117;
+
+/// What only the first page shows.
+const SHORTCUTS_PAGE: [i32; 12] = [
+    ID_LIST,
+    ID_NAME_LABEL,
+    ID_EQUALS,
+    ID_NAME,
+    ID_OUTPUT_LABEL,
+    ID_OUTPUT,
+    ID_DATE,
+    ID_TIME,
+    ID_ADD,
+    ID_SAVE,
+    ID_DELETE,
+    ID_MESSAGE,
+];
+
+/// Every control, in the order Tab visits them.
+const CONTROLS: [i32; 17] = [
+    ID_LANGUAGE,
+    ID_TABS,
+    ID_HOW_TO,
+    ID_LIST,
+    ID_NAME_LABEL,
+    ID_EQUALS,
+    ID_NAME,
+    ID_OUTPUT_LABEL,
+    ID_OUTPUT,
+    ID_DATE,
+    ID_TIME,
+    ID_ADD,
+    ID_SAVE,
+    ID_DELETE,
+    ID_MESSAGE,
+    ID_TRY_LABEL,
+    ID_TRY_BOX,
+];
+/// What is switched off when the file cannot be read.
+const EDITING: [i32; 7] = [
+    ID_NAME, ID_OUTPUT, ID_DATE, ID_TIME, ID_ADD, ID_SAVE, ID_DELETE,
+];
+
+// Sizes at 96 dpi.
+const WIDTH: i32 = 600;
+const HEIGHT: i32 = 540;
+const MARGIN: i32 = 16;
+const GAP: i32 = 8;
+const LINE: i32 = 24;
+const BUTTON: i32 = 28;
+const TRY_HEIGHT: i32 = 72;
+const NAME_WIDTH: i32 = 150;
+const FIRST_COLUMN: i32 = 170;
+
+struct State {
+    lang: Lang,
+    /// The file's text as the list shows it; `None` if it cannot be read.
+    loaded: Option<String>,
+    entries: Vec<Entry>,
+    layouts: Option<Layouts>,
+    options: Option<Options>,
+    tab: Tab,
+}
+
+thread_local! {
+    /// The one window, or 0, and its font.
+    static WINDOW: Cell<isize> = const { Cell::new(0) };
+    static FONT: Cell<isize> = const { Cell::new(0) };
+    /// Never borrowed across a call to Windows, which may call back into us.
+    static STATE: RefCell<State> = const {
+        RefCell::new(State {
+            lang: Lang::English,
+            loaded: None,
+            entries: Vec::new(),
+            layouts: None,
+            options: None,
+            tab: Tab::Shortcuts,
+        })
+    };
+}
+
+fn current() -> Option<HWND> {
+    let window = WINDOW.get();
+    (window != 0).then(|| crate::util::handle(window))
+}
+
+/// Opens the window, or brings the open one forward, on `tab` if one is asked
+/// for.
+pub fn show(tab: Option<Tab>, lang: Lang) {
+    if let Some(tab) = tab {
+        STATE.with_borrow_mut(|state| state.tab = tab);
+    }
+    if current().is_none() && create(lang, None).is_err() {
+        return;
+    }
+    let Some(window) = current() else { return };
+    show_page(window);
+    // SAFETY: the window is ours and exists.
+    unsafe {
+        let _ = ShowWindow(window, SW_SHOWNORMAL);
+        let _ = SetForegroundWindow(window);
+    }
+    focus(window, ID_TRY_BOX);
+}
+
+fn focus(window: HWND, id: i32) {
+    if let Some(control) = item(window, id) {
+        // SAFETY: the control is ours.
+        let _ = unsafe { SetFocus(Some(control)) };
+    }
+}
+
+/// Shows the controls of the chosen page and hides the other's.
+fn show_page(window: HWND) {
+    let tab = STATE.with_borrow(|state| state.tab);
+    send(
+        window,
+        ID_TABS,
+        TCM_SETCURSEL,
+        usize::from(tab == Tab::HowTo),
+        0,
+    );
+    let pages = SHORTCUTS_PAGE
+        .into_iter()
+        .map(|id| (id, tab == Tab::Shortcuts))
+        .chain([(ID_HOW_TO, tab == Tab::HowTo)]);
+    for (id, shown) in pages {
+        if let Some(control) = item(window, id) {
+            // SAFETY: the control is ours.
+            let _ = unsafe { ShowWindow(control, if shown { SW_SHOW } else { SW_HIDE }) };
+        }
+    }
+}
+
+/// The keys in use, for the "How to use" page.
+pub fn set_options(options: Options) {
+    STATE.with_borrow_mut(|state| state.options = Some(options));
+    if let Some(window) = current() {
+        fill_how_to(window);
+    }
+}
+
+fn fill_how_to(window: HWND) {
+    let (options, lang) =
+        STATE.with_borrow(|state| (state.options.clone().unwrap_or_default(), state.lang));
+    let text = strings::how_to(&options, lang).join("\r\n");
+    set_text(window, ID_HOW_TO, &text);
+    set_text(window, ID_TRY_LABEL, &strings::try_label(&options, lang));
+}
+
+/// Saves the other language and builds the window again, mirrored as it needs.
+fn switch_language(window: HWND) {
+    let lang = match STATE.with_borrow(|state| state.lang) {
+        Lang::Arabic => Lang::English,
+        Lang::English => Lang::Arabic,
+    };
+    if let Some(dir) = paths::data_dir() {
+        let path = dir.join(paths::SETTINGS_FILE);
+        // A settings file we cannot read or write only means the choice is not
+        // remembered.
+        if let Some(text) = paths::load_shortcuts(&path) {
+            let _ = paths::save_shortcuts(&path, &text, &paths::set_language(&text, lang));
+        }
+    }
+    let mut at = RECT::default();
+    // SAFETY: the window is ours; it is gone before the new one is made.
+    let placed = unsafe {
+        let placed = GetWindowRect(window, &mut at).is_ok();
+        let _ = DestroyWindow(window);
+        placed
+    };
+    if create(lang, placed.then_some(at)).is_ok()
+        && let Some(window) = current()
+    {
+        // SAFETY: the window is ours.
+        let _ = unsafe { ShowWindow(window, SW_SHOWNORMAL) };
+        focus(window, ID_LANGUAGE);
+    }
+}
+
+/// The layouts in use, for refusing names typed with the same keys.
+pub fn set_layouts(layouts: Option<Layouts>) {
+    STATE.with_borrow_mut(|state| state.layouts = layouts);
+}
+
+/// Shows changes made to the file outside the window.
+pub fn tick() {
+    let Some(window) = current() else { return };
+    let on_disk = shortcuts_path().and_then(|path| paths::load_shortcuts(&path));
+    if STATE.with_borrow(|state| state.loaded != on_disk) {
+        reload(window);
+    }
+}
+
+fn shortcuts_path() -> Option<PathBuf> {
+    Some(paths::data_dir()?.join(paths::SHORTCUTS_FILE))
+}
+
+/// Whether the message was for the window's keyboard use, and is done with.
+pub fn handle_message(message: &MSG) -> bool {
+    // SAFETY: the window is ours; the message is valid.
+    current().is_some_and(|window| unsafe { IsDialogMessageW(window, message) }.as_bool())
+}
+
+/// Makes the window, at `at` if it is replacing one.
+fn create(lang: Lang, at: Option<RECT>) -> windows::core::Result<()> {
+    let mirrored = if lang == Lang::Arabic {
+        WS_EX_LAYOUTRTL
+    } else {
+        WINDOW_EX_STYLE(0)
+    };
+    STATE.with_borrow_mut(|state| state.lang = lang);
+    // SAFETY: constant class and styles; every string outlives its call.
+    unsafe {
+        let _ = InitCommonControlsEx(&INITCOMMONCONTROLSEX {
+            dwSize: size_of::<INITCOMMONCONTROLSEX>() as u32,
+            dwICC: ICC_LISTVIEW_CLASSES | ICC_TAB_CLASSES,
+        });
+        let class = WNDCLASSW {
+            lpfnWndProc: Some(window_proc),
+            lpszClassName: CLASS,
+            hCursor: LoadCursorW(None, IDC_ARROW)?,
+            hbrBackground: GetSysColorBrush(COLOR_BTNFACE),
+            ..Default::default()
+        };
+        // Fails harmlessly the second time.
+        RegisterClassW(&class);
+        let window = CreateWindowExW(
+            mirrored,
+            CLASS,
+            &HSTRING::from(strings::window_title(lang)),
+            WS_OVERLAPPEDWINDOW,
+            100,
+            60,
+            WIDTH,
+            HEIGHT,
+            None,
+            None,
+            None,
+            None,
+        )?;
+        WINDOW.set(window.0 as isize);
+        add_controls(window, lang)?;
+        let dpi = GetDpiForWindow(window);
+        let mut area = RECT {
+            left: 0,
+            top: 0,
+            right: scale(WIDTH, dpi),
+            bottom: scale(HEIGHT, dpi),
+        };
+        let _ = AdjustWindowRectExForDpi(&mut area, WS_OVERLAPPEDWINDOW, false, mirrored, dpi);
+        let _ = SetWindowPos(
+            window,
+            None,
+            0,
+            0,
+            area.right - area.left,
+            area.bottom - area.top,
+            SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
+        );
+        if let Some(at) = at {
+            let _ = SetWindowPos(
+                window,
+                None,
+                at.left,
+                at.top,
+                at.right - at.left,
+                at.bottom - at.top,
+                SWP_NOZORDER | SWP_NOACTIVATE,
+            );
+        }
+        set_font(window, dpi);
+        arrange(window);
+        fill_how_to(window);
+        reload(window);
+        show_page(window);
+    }
+    Ok(())
+}
+
+fn add_controls(window: HWND, lang: Lang) -> windows::core::Result<()> {
+    let plain = WINDOW_STYLE(0);
+    let flat = WINDOW_EX_STYLE(0);
+    let line = WS_TABSTOP | WS_BORDER | WINDOW_STYLE(ES_AUTOHSCROLL as u32);
+    let list = WS_TABSTOP
+        | WS_BORDER
+        | WINDOW_STYLE(LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | LVS_NOSORTHEADER);
+    child(window, w!("BUTTON"), ID_LANGUAGE, WS_TABSTOP, flat)?;
+    child(window, w!("SysTabControl32"), ID_TABS, WS_TABSTOP, flat)?;
+    // A read-only box, so that a long page can be scrolled, with keys too.
+    child(
+        window,
+        w!("EDIT"),
+        ID_HOW_TO,
+        WS_TABSTOP
+            | WS_VSCROLL
+            | WINDOW_STYLE((ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY) as u32),
+        WS_EX_CLIENTEDGE,
+    )?;
+    child(window, w!("SysListView32"), ID_LIST, list, flat)?;
+    child(window, w!("STATIC"), ID_NAME_LABEL, plain, flat)?;
+    child(window, w!("STATIC"), ID_EQUALS, plain, flat)?;
+    child(window, w!("EDIT"), ID_NAME, line, flat)?;
+    child(window, w!("STATIC"), ID_OUTPUT_LABEL, plain, flat)?;
+    child(window, w!("EDIT"), ID_OUTPUT, line, flat)?;
+    for id in [ID_DATE, ID_TIME, ID_ADD, ID_SAVE, ID_DELETE] {
+        child(window, w!("BUTTON"), id, WS_TABSTOP, flat)?;
+    }
+    child(window, w!("STATIC"), ID_MESSAGE, plain, flat)?;
+    child(window, w!("STATIC"), ID_TRY_LABEL, plain, flat)?;
+    child(
+        window,
+        w!("EDIT"),
+        ID_TRY_BOX,
+        WS_TABSTOP
+            | WS_VSCROLL
+            | WINDOW_STYLE((ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN) as u32),
+        WS_EX_CLIENTEDGE,
+    )?;
+    for (id, text) in [
+        (ID_LANGUAGE, strings::say(Text::OtherLanguage, lang)),
+        (ID_NAME_LABEL, strings::say(Text::Name, lang)),
+        (ID_EQUALS, "="),
+        (ID_OUTPUT_LABEL, strings::say(Text::Output, lang)),
+        (ID_DATE, strings::say(Text::InsertDate, lang)),
+        (ID_TIME, strings::say(Text::InsertTime, lang)),
+        (ID_ADD, strings::say(Text::Add, lang)),
+        (ID_SAVE, strings::say(Text::SaveChange, lang)),
+        (ID_DELETE, strings::say(Text::Delete, lang)),
+    ] {
+        set_text(window, id, text);
+    }
+    for (index, text) in [Text::ShortcutsTab, Text::HowToTab].into_iter().enumerate() {
+        let mut title = util::wide(strings::say(text, lang));
+        let tab = TCITEMW {
+            mask: TCIF_TEXT,
+            pszText: PWSTR(title.as_mut_ptr()),
+            ..Default::default()
+        };
+        let tab = (&raw const tab) as isize;
+        send(window, ID_TABS, TCM_INSERTITEMW, index, tab);
+    }
+    send(
+        window,
+        ID_LIST,
+        LVM_SETEXTENDEDLISTVIEWSTYLE,
+        0,
+        LVS_EX_FULLROWSELECT as isize,
+    );
+    for (index, text) in [Text::YouType, Text::YouGet].into_iter().enumerate() {
+        let mut title = util::wide(strings::say(text, lang));
+        let column = LVCOLUMNW {
+            mask: LVCF_TEXT | LVCF_WIDTH,
+            cx: FIRST_COLUMN,
+            pszText: PWSTR(title.as_mut_ptr()),
+            ..Default::default()
+        };
+        send(
+            window,
+            ID_LIST,
+            LVM_INSERTCOLUMNW,
+            index,
+            (&raw const column) as isize,
+        );
+    }
+    Ok(())
+}
+
+fn item(window: HWND, id: i32) -> Option<HWND> {
+    // SAFETY: the window is ours.
+    unsafe { GetDlgItem(Some(window), id) }.ok()
+}
+
+fn send(window: HWND, id: i32, message: u32, wparam: usize, lparam: isize) -> isize {
+    let Some(control) = item(window, id) else {
+        return 0;
+    };
+    // SAFETY: callers pass pointers that live for the call, which is synchronous.
+    unsafe { SendMessageW(control, message, Some(WPARAM(wparam)), Some(LPARAM(lparam))) }.0
+}
+
+fn set_text(window: HWND, id: i32, text: &str) {
+    if let Some(control) = item(window, id) {
+        // SAFETY: the string outlives the call.
+        let _ = unsafe { SetWindowTextW(control, &HSTRING::from(text)) };
+    }
+}
+
+fn get_text(window: HWND, id: i32) -> String {
+    let Some(control) = item(window, id) else {
+        return String::new();
+    };
+    // SAFETY: the buffer length is passed with the buffer.
+    unsafe {
+        let mut text = vec![0u16; GetWindowTextLengthW(control).max(0) as usize + 1];
+        let length = GetWindowTextW(control, &mut text).max(0) as usize;
+        String::from_utf16_lossy(&text[..length])
+    }
+}
+
+/// Reads the file again and fills the list.
+fn reload(window: HWND) {
+    let loaded = shortcuts_path().and_then(|path| paths::load_shortcuts(&path));
+    let entries = loaded
+        .as_deref()
+        .map(|text| ShortcutsDoc::parse(text).entries())
+        .unwrap_or_default();
+    let readable = loaded.is_some();
+    let lang = STATE.with_borrow_mut(|state| {
+        state.loaded = loaded;
+        state.entries.clone_from(&entries);
+        state.lang
+    });
+    send(window, ID_LIST, LVM_DELETEALLITEMS, 0, 0);
+    for (index, (typed, got)) in rows(&entries, local_time()).into_iter().enumerate() {
+        // A left-to-right mark keeps "=d" from showing as "d=" in Arabic.
+        let mark = if typed.chars().nth(1).is_some_and(|c| c.is_ascii()) {
+            "\u{200E}"
+        } else {
+            ""
+        };
+        let mut typed = util::wide(&format!("{mark}{typed}"));
+        let mut got = util::wide(&got);
+        let mut row = LVITEMW {
+            mask: LVIF_TEXT,
+            iItem: index as i32,
+            pszText: PWSTR(typed.as_mut_ptr()),
+            ..Default::default()
+        };
+        send(
+            window,
+            ID_LIST,
+            LVM_INSERTITEMW,
+            0,
+            (&raw const row) as isize,
+        );
+        row.iSubItem = 1;
+        row.pszText = PWSTR(got.as_mut_ptr());
+        send(
+            window,
+            ID_LIST,
+            LVM_SETITEMTEXTW,
+            index,
+            (&raw const row) as isize,
+        );
+    }
+    for id in EDITING {
+        if let Some(control) = item(window, id) {
+            // SAFETY: the control is ours.
+            let _ = unsafe { EnableWindow(control, readable) };
+        }
+    }
+    if !readable {
+        set_text(window, ID_MESSAGE, strings::say(Text::Unreadable, lang));
+    }
+}
+
+/// The chosen row's place in the list, which is its place in the entries.
+fn selected(window: HWND) -> Option<Entry> {
+    let row = send(
+        window,
+        ID_LIST,
+        LVM_GETNEXTITEM,
+        usize::MAX,
+        LVNI_SELECTED as isize,
+    );
+    let row = usize::try_from(row).ok()?;
+    STATE.with_borrow(|state| state.entries.get(row).cloned())
+}
+
+enum Change {
+    Add,
+    Save,
+    Delete,
+}
+
+/// Makes one change to the file, or says why not. What was typed stays.
+fn change(window: HWND, what: Change) {
+    let entry = selected(window);
+    let (loaded, layouts, lang) =
+        STATE.with_borrow(|state| (state.loaded.clone(), state.layouts.clone(), state.lang));
+    // Both are taken now: the question below lets the file be reloaded, and the
+    // save then refuses, since the file is no longer what was read.
+    let Some(loaded) = loaded else { return };
+    let say = |text| set_text(window, ID_MESSAGE, strings::say(text, lang));
+    let names = get_text(window, ID_NAME);
+    let output = get_text(window, ID_OUTPUT);
+    let mut doc = ShortcutsDoc::parse(&loaded);
+    let done: Result<(), Refusal> = match (&what, entry) {
+        (Change::Add, _) => doc.add(&names, &output, layouts.as_ref()),
+        (_, None) => return say(Text::ChooseRow),
+        (Change::Save, Some(entry)) => doc.change(entry.line, &names, &output, layouts.as_ref()),
+        (Change::Delete, Some(entry)) => {
+            if !confirmed(window, &entry, lang) {
+                return;
+            }
+            doc.remove(entry.line)
+        }
+    };
+    if let Err(why) = done {
+        return set_text(window, ID_MESSAGE, &strings::refusal(&why, lang));
+    }
+    let Some(path) = shortcuts_path() else {
+        return say(Text::NotSaved);
+    };
+    match paths::save_shortcuts(&path, &loaded, &doc.to_text()) {
+        Ok(()) => {
+            reload(window);
+            set_text(window, ID_NAME, "");
+            set_text(window, ID_OUTPUT, "");
+            say(Text::Saved);
+        }
+        Err(paths::SaveError::Changed) => {
+            reload(window);
+            say(Text::Changed);
+        }
+        Err(paths::SaveError::Unreadable) => say(Text::Unreadable),
+        Err(paths::SaveError::Io) => say(Text::NotSaved),
+    }
+}
+
+fn confirmed(window: HWND, entry: &Entry, lang: Lang) -> bool {
+    let question = format!(
+        "{}\n\n={}",
+        strings::say(Text::ConfirmDelete, lang),
+        entry.names.join(", ")
+    );
+    let mut style = MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2;
+    if lang == Lang::Arabic {
+        style |= MB_RTLREADING | MB_RIGHT;
+    }
+    // SAFETY: the strings outlive the call.
+    let answer =
+        unsafe { MessageBoxW(Some(window), &HSTRING::from(question), w!("Qallap"), style) };
+    debug_assert!(answer == IDYES || answer == IDNO);
+    answer == IDYES
+}
+
+fn insert(window: HWND, what: &str) {
+    let mut what = util::wide(what);
+    send(
+        window,
+        ID_OUTPUT,
+        EM_REPLACESEL,
+        1,
+        what.as_mut_ptr() as isize,
+    );
+    if let Some(control) = item(window, ID_OUTPUT) {
+        // SAFETY: the control is ours.
+        let _ = unsafe { SetFocus(Some(control)) };
+    }
+}
+
+fn command(window: HWND, id: i32) {
+    match id {
+        ID_DATE => insert(window, "{date}"),
+        ID_TIME => insert(window, "{time}"),
+        ID_ADD => change(window, Change::Add),
+        ID_SAVE => change(window, Change::Save),
+        ID_DELETE => change(window, Change::Delete),
+        ID_LANGUAGE => switch_language(window),
+        // Enter in the name or text box.
+        id if id == IDOK.0 => {
+            // SAFETY: no arguments.
+            let focus = unsafe { GetFocus() };
+            if [ID_NAME, ID_OUTPUT]
+                .into_iter()
+                .any(|id| item(window, id) == Some(focus))
+            {
+                let typed = get_text(window, ID_NAME);
+                let what = match selected(window) {
+                    Some(entry) if keeps_a_name(&entry.names, &typed) => Change::Save,
+                    _ => Change::Add,
+                };
+                change(window, what);
+            }
+        }
+        // Esc. Closing drops what was typed in the box; the program keeps
+        // running.
+        id if id == IDCANCEL.0 => {
+            // SAFETY: the window is ours.
+            let _ = unsafe { DestroyWindow(window) };
+        }
+        _ => {}
+    }
+}
+
+fn child(
+    parent: HWND,
+    class: PCWSTR,
+    id: i32,
+    style: WINDOW_STYLE,
+    extended: WINDOW_EX_STYLE,
+) -> windows::core::Result<HWND> {
+    // SAFETY: a system control class; for a child the menu is its id.
+    unsafe {
+        CreateWindowExW(
+            extended,
+            class,
+            PCWSTR::null(),
+            WS_CHILD | WS_VISIBLE | style,
+            0,
+            0,
+            0,
+            0,
+            Some(parent),
+            Some(HMENU(id as usize as *mut core::ffi::c_void)),
+            None,
+            None,
+        )
+    }
+}
+
+fn set_font(window: HWND, dpi: u32) {
+    // SAFETY: the old font is deleted only after the controls have the new one.
+    unsafe {
+        let font: HFONT = CreateFontW(
+            -scale(15, dpi),
+            0,
+            0,
+            0,
+            FW_NORMAL.0 as i32,
+            0,
+            0,
+            0,
+            DEFAULT_CHARSET,
+            OUT_DEFAULT_PRECIS,
+            CLIP_DEFAULT_PRECIS,
+            CLEARTYPE_QUALITY,
+            0,
+            w!("Segoe UI"),
+        );
+        for id in CONTROLS {
+            if let Ok(control) = GetDlgItem(Some(window), id) {
+                SendMessageW(
+                    control,
+                    WM_SETFONT,
+                    Some(WPARAM(font.0 as usize)),
+                    Some(LPARAM(1)),
+                );
+            }
+        }
+        let old = FONT.replace(font.0 as isize);
+        if old != 0 {
+            let _ = DeleteObject(HFONT(old as *mut core::ffi::c_void).into());
+        }
+    }
+}
+
+/// Puts the controls where the window's size says. The list takes what height
+/// is left.
+fn arrange(window: HWND) {
+    // SAFETY: the window is ours.
+    let (dpi, area) = unsafe {
+        let mut area = RECT::default();
+        if GetClientRect(window, &mut area).is_err() {
+            return;
+        }
+        (GetDpiForWindow(window), area)
+    };
+    let px = |size| scale(size, dpi);
+    let (margin, gap, line, button) = (px(MARGIN), px(GAP), px(LINE), px(BUTTON));
+    let width = (area.right - 2 * margin).max(0);
+    let place = |id: i32, x: i32, y: i32, w: i32, h: i32| {
+        if let Some(control) = item(window, id) {
+            // SAFETY: the control is ours.
+            let _ =
+                unsafe { SetWindowPos(control, None, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE) };
+        }
+    };
+    // From the bottom up.
+    let try_box = area.bottom - margin - px(TRY_HEIGHT);
+    let try_label = try_box - line;
+    let message = try_label - line - gap;
+    let buttons = message - button - gap;
+    let fields = buttons - line - gap;
+    let labels = fields - line;
+    let equals = px(14);
+    let name = px(NAME_WIDTH);
+    let output_x = margin + equals + name + gap;
+    let language = px(90);
+    place(ID_TABS, margin, margin, width - language - gap, button);
+    place(
+        ID_LANGUAGE,
+        margin + width - language,
+        margin,
+        language,
+        button,
+    );
+    let top = margin + button + gap;
+    place(ID_LIST, margin, top, width, (labels - gap - top).max(0));
+    place(
+        ID_HOW_TO,
+        margin,
+        top,
+        width,
+        (try_label - gap - top).max(0),
+    );
+    place(ID_NAME_LABEL, margin + equals, labels, name, line);
+    place(ID_EQUALS, margin, fields, equals, line);
+    place(ID_NAME, margin + equals, fields, name, line);
+    place(
+        ID_OUTPUT_LABEL,
+        output_x,
+        labels,
+        width + margin - output_x,
+        line,
+    );
+    place(ID_OUTPUT, output_x, fields, width + margin - output_x, line);
+    let each = (width - 4 * gap) / 5;
+    for (index, id) in [ID_DATE, ID_TIME, ID_ADD, ID_SAVE, ID_DELETE]
+        .into_iter()
+        .enumerate()
+    {
+        let x = margin + index as i32 * (each + gap);
+        place(id, x, buttons, each, button);
+    }
+    place(ID_MESSAGE, margin, message, width, line);
+    place(ID_TRY_LABEL, margin, try_label, width, line);
+    place(ID_TRY_BOX, margin, try_box, width, px(TRY_HEIGHT));
+    let first = px(FIRST_COLUMN);
+    send(window, ID_LIST, LVM_SETCOLUMNWIDTH, 0, first as isize);
+    let rest = (width - first - px(24)).max(px(100));
+    send(window, ID_LIST, LVM_SETCOLUMNWIDTH, 1, rest as isize);
+}
+
+unsafe extern "system" fn window_proc(
+    window: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    match message {
+        WM_SIZE => arrange(window),
+        // The many-line box keeps Tab to itself and asks its parent to move
+        // on; only a real dialog would do that for us.
+        WM_NEXTDLGCTL => {
+            // SAFETY: the window and its controls are ours.
+            unsafe {
+                if let Ok(next) = GetNextDlgTabItem(window, Some(GetFocus()), wparam.0 != 0) {
+                    let _ = SetFocus(Some(next));
+                }
+            }
+        }
+        // Moved to a screen with another scale: Windows says where to go.
+        WM_DPICHANGED => {
+            // SAFETY: for this message lparam points to a RECT.
+            let to = unsafe { *(lparam.0 as *const RECT) };
+            set_font(window, (wparam.0 as u32) & 0xFFFF);
+            // SAFETY: the window is ours.
+            let _ = unsafe {
+                SetWindowPos(
+                    window,
+                    None,
+                    to.left,
+                    to.top,
+                    to.right - to.left,
+                    to.bottom - to.top,
+                    SWP_NOZORDER | SWP_NOACTIVATE,
+                )
+            };
+        }
+        // Buttons clicked, and the Enter and Esc keys. The boxes' own
+        // notices have a non-zero high word.
+        WM_COMMAND if (wparam.0 >> 16) == 0 => command(window, (wparam.0 & 0xFFFF) as i32),
+        WM_NOTIFY => {
+            // SAFETY: for this message lparam points to a header.
+            let header = unsafe { *(lparam.0 as *const NMHDR) };
+            if header.idFrom == ID_TABS as usize && header.code == TCN_SELCHANGE {
+                let tab = match send(window, ID_TABS, TCM_GETCURSEL, 0, 0) {
+                    1 => Tab::HowTo,
+                    _ => Tab::Shortcuts,
+                };
+                STATE.with_borrow_mut(|state| state.tab = tab);
+                show_page(window);
+            } else if header.idFrom == ID_LIST as usize
+                && header.code == LVN_ITEMCHANGED
+                && let Some(entry) = selected(window)
+            {
+                set_text(window, ID_NAME, &entry.names.join(", "));
+                set_text(window, ID_OUTPUT, &entry.text);
+                set_text(window, ID_MESSAGE, "");
+            }
+        }
+        WM_CLOSE => {
+            // SAFETY: as above.
+            let _ = unsafe { DestroyWindow(window) };
+        }
+        WM_DESTROY => WINDOW.set(0),
+        // SAFETY: passing on what we were given.
+        _ => return unsafe { DefWindowProcW(window, message, wparam, lparam) },
+    }
+    LRESULT(0)
+}

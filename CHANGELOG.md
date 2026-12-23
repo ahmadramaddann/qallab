@@ -1,0 +1,40 @@
+# Changelog
+
+All notable changes to Qallab are listed here.
+
+## [0.2.1] - pre-release
+
+- "How to use" explains each feature step by step, with examples, and scrolls.
+- The label above the try box names the gesture you have set.
+- The project is now at github.com/ahmadramaddann/qallap.
+
+Windows will warn before running it, since it is not signed yet.
+
+## [0.2.0] - pre-release
+
+- New name: **Qallap** (the Arabic name stays قلّاب).
+- A window for shortcuts: see what you type and what you get, add, change and
+  delete them, and try them in a box.
+- A short "How to use" page in Arabic and English, shown on the first start.
+- The tray icon is a circle showing ق or Q for the language you are typing in.
+- A new shortcuts file has examples that work at once.
+- Upgrading from 0.1.0 keeps your shortcuts and settings.
+
+Not yet tested by hand on Windows: try it on unimportant text first. This
+release is not signed, so Windows will warn before running it.
+
+## [0.1.0] - pre-release
+
+First version.
+
+- Double Shift fixes the last word and switches layout; again to undo.
+- Ctrl + double Shift converts the selected text.
+- `=name` then Space expands a shortcut from your own file.
+- Ctrl + Alt + V pastes recent copies, kept in memory only: cycle, add, add on a
+  new line, Esc to take it back.
+- Arabic 101, 102 and 102 AZERTY with English, including lam-alef (لا).
+- Tray menu in Arabic and English; settings in a text file.
+- No network: no networking library, checked on every build.
+
+This release is not signed yet, so Windows will warn before running it. Check
+the file against `SHA256SUMS`.

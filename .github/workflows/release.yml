@@ -1,0 +1,28 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup component add llvm-tools
+      - run: cargo test --locked
+      - run: cargo build --locked --release
+      - name: No networking library is imported
+        run: ./scripts/check-imports.ps1 target/release/qallap.exe
+        shell: pwsh
+      - name: Build the installer and the portable zip
+        run: ./scripts/package.ps1
+        shell: pwsh
+      - name: Draft the release
+        # A draft: a person publishes it after the manual tests.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem dist -File | Select-Object -ExpandProperty FullName
+          gh release create $env:GITHUB_REF_NAME $files --draft --prerelease --verify-tag --title "Qallap $env:GITHUB_REF_NAME" --notes-file CHANGELOG.md

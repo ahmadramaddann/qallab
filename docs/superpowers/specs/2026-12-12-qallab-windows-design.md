@@ -1,5 +1,7 @@
 # Qallab (قلّاب): design (approved 2026-12-12)
 
+Since 0.2.0: see `2026-12-23-qallap-window-design.md` (new name, a shortcuts window).
+
 **قلّاب Qallab: يقلب الخطأ صح!**
 
 File and program names use `qallab`. The name has not been checked for clashes.
