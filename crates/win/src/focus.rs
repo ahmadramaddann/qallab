@@ -59,7 +59,7 @@ mod sys {
         let element_class = element
             // SAFETY: as above.
             .and_then(|element| unsafe { element.CurrentClassName() }.ok())
-            .map(|class| class.to_string())
+            .map(|class| class.display().to_string())
             .unwrap_or_default();
         field_for(
             &util::class_of(window),

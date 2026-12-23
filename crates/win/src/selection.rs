@@ -104,7 +104,7 @@ mod sys {
             {
                 return Ok(None);
             }
-            let text = range.GetText(MAX_READ).map_err(drop)?.to_string();
+            let text = range.GetText(MAX_READ).map_err(drop)?.display().to_string();
             Ok((!text.is_empty()).then_some(text))
         }
     }
