@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+<title>Qallap</title>
+<rect width="256" height="256" rx="56" fill="#0F766E"/>
+<g transform="translate(107.72 123.84) scale(1.04)">
+<g fill="none" stroke="#fff" stroke-width="17" stroke-linecap="round" stroke-linejoin="round">
+<path d="M51.42 61.28 L54.49 58.71 Q60.04 54.06 66.32 44.74 A80 80 0 1 0 -31.26 73.64 A37 37 0 0 0 20.2 39.58 A37 37 0 0 0 7.11 11.34"/>
+<path d="M-11 19.74 A11 11 0 1 1 11 19.74 A11 11 0 1 1 -11 19.74 Z" fill="#fff"/>
+<path d="M64.72 47.02 A30 30 0 0 0 120.72 32.02"/>
+<path d="M28.9 80.18 L62.33 74.28 L40.52 48.29 Z" fill="#fff" stroke-width="5"/>
+</g>
+<circle cx="-20" cy="-30" r="12" fill="#fff"/>
+<circle cx="20" cy="-30" r="12" fill="#fff"/>
+</g>
+</svg>
