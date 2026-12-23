@@ -24,7 +24,7 @@ pub fn parse_shortcuts(src: &str) -> Vec<Shortcut> {
         .collect()
 }
 
-fn parse_line(line: &str) -> Option<Shortcut> {
+pub(crate) fn parse_line(line: &str) -> Option<Shortcut> {
     let line = line.trim();
     if line.starts_with('#') {
         return None;

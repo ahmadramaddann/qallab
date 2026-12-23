@@ -19,7 +19,7 @@ const IDLE_MS: u64 = 30_000;
 const MAX_SELECTION_CHARS: usize = 5000;
 
 /// The longest shortcut text that is typed.
-const MAX_EXPANSION_CHARS: usize = 1000;
+pub const MAX_EXPANSION_CHARS: usize = 1000;
 
 /// The most one paste sequence puts on screen, so that Esc, which erases it all,
 /// never holds the keyboard for long.
@@ -897,6 +897,24 @@ fn spells(keys: &[Stroke], name: &str, table: &KeyTable) -> bool {
         reached = next;
     }
     reached.contains(&name.len())
+}
+
+/// Whether typing one of these names would also find the other: the same keys,
+/// in either layout and whatever the Shift.
+pub fn names_collide(a: &str, b: &str, layouts: &Layouts) -> bool {
+    let tables = [&layouts.a.1, &layouts.b.1];
+    tables.iter().any(|typed| {
+        let mut rest = a;
+        let mut keys = Vec::new();
+        while !rest.is_empty() {
+            let Some((stroke, used)) = typed.stroke_for(rest) else {
+                return false;
+            };
+            keys.push(stroke);
+            rest = &rest[used..];
+        }
+        tables.iter().any(|table| spells(&keys, b, table))
+    })
 }
 
 /// Whether each character is removed by its own Backspace. Emoji and other
