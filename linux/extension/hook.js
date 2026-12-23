@@ -52,6 +52,17 @@ const COMPARED = 200;
 const now = () => GLib.get_monotonic_time() / 1000;
 
 export class Hook {
+    /** Whether this GNOME has everything used below. */
+    static supported() {
+        const im = Main.inputMethod;
+        const has = (object, ...names) => names.every(n => typeof object?.[n] === 'function');
+        return has(im, 'vfunc_filter_key_event', 'vfunc_focus_out', 'notify_key_event',
+            'commit', 'getSurroundingText', 'hasPreedit') &&
+            '_purpose' in im && '_hints' in im && 'currentFocus' in im &&
+            has(getInputSourceManager(), 'connect') && has(getKeyboardManager(), 'connect') &&
+            has(Clutter.get_default_backend().get_default_seat(), 'create_virtual_device');
+    }
+
     /** onPaused(paused) and onError() are called at most once per event. */
     constructor(core, {onPaused, onError}) {
         this._core = core;
@@ -416,7 +427,7 @@ export class Hook {
         const reports = this._reports;
         // Where the word had a line to itself, Firefox then reports the line above.
         const above = () => left === '' && this._before()?.at(-1) === '\n';
-        const gone = () => this._endsWith(left) && (!stale || this._reports !== reports) || above();
+        const gone = () => this._endsWith(left) && (!stale || this._reports !== reports) || !stale && above();
         if (left === null)
             await this._until(late, NO_REPORT, live);
         else
@@ -476,20 +487,19 @@ export class Hook {
             return Promise.resolve(true);
         return new Promise((resolve, reject) => {
             const wait = {};
-            const end = result => {
+            const end = (settle, result) => {
                 this._waits.delete(wait);
                 GLib.source_remove(id);
-                resolve(result);
+                settle(result);
             };
             wait.check = () => {
                 try {
                     if (!live())
-                        end(false);
+                        end(resolve, false);
                     else if (condition())
-                        end(true);
+                        end(resolve, true);
                 } catch (error) {
-                    this._waits.delete(wait);
-                    reject(error);
+                    end(reject, error);
                 }
             };
             const id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {

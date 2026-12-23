@@ -9,7 +9,7 @@ import time
 import traceback
 from collections import Counter
 
-from programs import ALT, LEFT, PROGRAMS, SHIFT, SPACE, SUPER, TAB, end_of
+from programs import ALT, CTRL, LEFT, PROGRAMS, SHIFT, SPACE, SUPER, TAB, end_of
 from shell import UUID, Shell
 
 TESTS = {}
@@ -109,6 +109,23 @@ def undo_trials(p):
         p.double_shift()
     trials(p, 40, trial, WORD)
     equal(p.state()["source"], "us")
+
+
+@test
+def undo_second_line(p):
+    """Firefox then reports the line above, both before and after erasing."""
+    seen = Counter()
+    for _ in range(15):
+        p.reset(at=2)
+        p.paste("hello\n")
+        p.result("hello\n")
+        p.type(WORD)
+        p.double_shift()
+        equal(p.result("hello\n" + FIXED), "hello\n" + FIXED)
+        p.double_shift()
+        seen[p.result("hello\n" + WORD)] += 1
+    p.reset(at=2)
+    equal(dict(seen), {"hello\n" + WORD: 15})
 
 
 @test
@@ -242,6 +259,8 @@ def other_layouts(p):
     try:
         set_to(["us", "fr"])
         p.until(lambda: p.s.js(f"{STATE}._hook === null"), "the hook to be removed")
+        equal(icon(p)[1], True)
+        assert "Arabic and English" in p.s.js(f"{BUTTON}._status.label.text")
         p.type(WORD)
         p.double_shift()
         unchanged(p, WORD)
@@ -252,6 +271,171 @@ def other_layouts(p):
     p.type(WORD)
     p.double_shift()
     equal(p.result(FIXED), FIXED)
+
+
+def fixes(p):
+    p.reset()
+    p.type(WORD)
+    p.double_shift()
+    equal(p.result(FIXED), FIXED)
+
+
+def restart(p, between=""):
+    """Turns the extension off and on, as from GNOME's Extensions program."""
+    manager = "Main.extensionManager"
+    p.s.js(f"{manager}.disableExtension('{UUID}'); 0")
+    p.s.wait(f"{manager}.lookup('{UUID}').state === 2")
+    p.s.js(f"{between}; 0")
+    p.s.js(f"{manager}.enableExtension('{UUID}'); 0")
+    p.s.wait(f"{manager}.lookup('{UUID}').state === 1")
+
+
+BUTTON = f"Main.panel.statusArea['{UUID}']"
+
+
+def icon(p):
+    """The letter shown, and whether it is dimmed."""
+    letter, opacity = p.s.js(f"[{BUTTON}._letter.text, {BUTTON}._letter.opacity]")
+    assert opacity in (100, 255), opacity
+    return letter, opacity == 100
+
+
+@test
+def shows_language(p):
+    p.reset("us")
+    equal(icon(p), ("Q", False))
+    p.source("ara")
+    time.sleep(0.1)
+    equal(icon(p), ("ق", False))
+    p.source("us")
+    time.sleep(0.1)
+    equal(icon(p), ("Q", False))
+
+
+def paused_and_back(p, toggle):
+    p.reset()
+    toggle()
+    time.sleep(0.1)
+    equal(icon(p), ("Q", True))
+    equal(p.s.js(f"{BUTTON}._switch.state"), True)
+    p.type(WORD)
+    p.double_shift()
+    unchanged(p, WORD)
+    toggle()
+    time.sleep(0.1)
+    equal(icon(p), ("Q", False))
+    equal(p.s.js(f"{BUTTON}._switch.state"), False)
+    fixes(p)
+
+
+@test
+def pause_menu(p):
+    paused_and_back(p, lambda: p.s.js(f"{BUTTON}._switch.toggle(); 0"))
+
+
+@test
+def pause_hotkey(p):
+    paused_and_back(p, lambda: p.keys([88], hold=[CTRL, SHIFT]))
+
+
+def stops(p, breakage, expected):
+    """After an error in the middle of a fix the keyboard is as without Qallap."""
+    restart(p)
+    p.reset()
+    log = open(f"{p.s.root}/shell.log")
+    log.seek(0, 2)
+    p.s.js(breakage)
+    p.type(WORD)
+    p.double_shift(" asd")
+    equal(p.result(expected), expected)
+    equal(icon(p), ("Q", True))
+    equal(p.s.js(f"{STATE}._hook"), None)
+    assert p.s.js(f"{BUTTON}._status.visible"), "no reason in the menu"
+    p.type(" x")
+    equal(p.result(expected + " x"), expected + " x")
+    logged = log.read()
+    assert "Qallap stopped" in logged, "nothing in the log"
+    for text in (WORD, FIXED, "asd", "secret"):
+        assert text not in logged, "typed text in the log"
+    restart(p)
+    fixes(p)
+
+
+@test
+def error_js(p):
+    stops(p, f"{STATE}._hook._switchLayout = () => {{ throw new Error('secret') }}; 0",
+          FIXED + " asd")
+
+
+@test
+def error_core(p):
+    # Without a session every call into the WebAssembly is a trap.
+    stops(p, f"""const h = {STATE}._hook, replace = h._replace;
+          h._replace = function (job) {{ const r = replace.call(this, job);
+          this._core._wasm.qallap_new(9, 9); return r; }}; 0""", WORD + " asd")
+
+
+@test
+def stays_stopped_after_lock(p):
+    p.reset()
+    p.s.js(f"{STATE}._hook._fail(new Error('secret')); 0")
+    lock(p)
+    unlock(p)
+    equal(p.s.js(f"{STATE}._hook"), None)
+    restart(p)
+    fixes(p)
+
+
+@test
+def missing_function(p):
+    p.reset()
+    restart(p, "Main.inputMethod.getSurroundingText = undefined")
+    try:
+        equal(p.s.js(f"{STATE}._hook"), None)
+        equal(icon(p)[1], True)
+        equal(p.s.js(f"{BUTTON}._status.label.text"), "This version of GNOME is not supported.")
+        p.type(WORD)
+        equal(p.result(WORD), WORD)
+    finally:
+        p.s.js("delete Main.inputMethod.getSurroundingText; 0")
+    restart(p)
+    fixes(p)
+
+
+def lock(p):
+    p.s.js("Main.sessionMode.pushMode('unlock-dialog'); 0")
+    p.s.wait(f"!{BUTTON}")
+
+
+def unlock(p):
+    p.s.js("Main.sessionMode.popMode('unlock-dialog'); 0")
+    p.s.wait(BUTTON)
+
+
+@test
+def locked(p):
+    p.reset()
+    p.s.js("global.q.key(42, true); 0")
+    lock(p)
+    p.s.js("global.q.key(42, false); 0")
+    equal(p.s.js("Object.hasOwn(Main.inputMethod, 'notify_key_event')"), False)
+    unlock(p)
+    fixes(p)
+    p.s.js(f"{BUTTON}._switch.toggle(); 0")
+    lock(p)
+    unlock(p)
+    equal(icon(p)[1], True)  # still paused
+    p.s.js(f"{BUTTON}._switch.toggle(); 0")
+    fixes(p)
+
+
+@test
+def ten_times(p):
+    for _ in range(10):
+        restart(p)
+    equal(p.s.js("Object.keys(Main.panel.statusArea).filter(k => /qallap/i.test(k)).length"), 1)
+    fixes(p)
+    equal(p.s.js(f"{STATE}._hook.stats.confirmed"), 1)
 
 
 def main():

@@ -48,7 +48,7 @@
             return {
                 im: !!im.currentFocus,
                 purpose: im._purpose,
-                around: im.getSurroundingText(),
+                around: im.getSurroundingText?.() ?? [null, 0, 0],
                 cursor: im._cursorRect ?? null,
                 app: w ? w.get_wm_class() : null,
                 title: w ? w.get_title() : null,

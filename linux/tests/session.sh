@@ -33,7 +33,23 @@ printf '%s\n' "$DBUS_SESSION_BUS_ADDRESS" >"$root/bus"
 gnome-shell --headless --no-x11 --unsafe-mode --virtual-monitor 1280x800 \
     --wayland-display qallap-test >"$root/shell.log" 2>&1 &
 shell=$!
-trap 'kill "$shell" 2>/dev/null || true' EXIT
+# Some programs outlive the session. Everything started in it, and nothing
+# else, has its XDG_RUNTIME_DIR.
+finish() {
+    kill "$shell" 2>/dev/null
+    # A shell caught in a loop does not answer that.
+    timeout 5 tail --pid="$shell" -f /dev/null || kill -9 "$shell"
+    local process pid
+    for process in /proc/[0-9]*; do
+        pid=${process#/proc/}
+        [[ $pid != "$$" && $pid != "$PPID" && $pid != "$BASHPID" ]] || continue
+        if tr '\0' '\n' <"$process/environ" 2>/dev/null | grep -qxF "XDG_RUNTIME_DIR=$root/run"; then
+            kill "$pid" 2>/dev/null
+        fi
+    done
+    return 0
+}
+trap 'set +e; finish 2>/dev/null' EXIT
 
 while [[ ! -e $root/stop ]] && kill -0 "$shell" 2>/dev/null; do
     sleep 0.2
