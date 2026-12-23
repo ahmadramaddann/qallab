@@ -1,0 +1,7 @@
+{
+  "uuid": "qallap@ahmadramaddann.github.io",
+  "name": "Qallap",
+  "description": "Fixes the last word typed in the wrong keyboard layout, Arabic or English. Press Shift twice.",
+  "shell-version": ["50"],
+  "url": "https://github.com/ahmadramaddann/qallap"
+}
