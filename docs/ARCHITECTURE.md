@@ -29,6 +29,13 @@ crates/win    hooks, sending keys, layouts, focus, clipboard, tray
 | worker (`worker.rs`) | Password check, shortcuts file, selection | |
 | tray (`tray.rs`) | Icon, menu, settings and layout changes, lock and sleep | |
 
+## The window
+
+`win/src/window` draws the shortcuts and help on the tray's thread with plain
+Win32 controls. Editing the file is `core/src/shortcuts_doc.rs`, which changes
+only the line concerned; `win/src/paths.rs` saves it only if nobody else has
+changed it.
+
 ## One fix, step by step
 
 1. The hook gives each key to `Session`; the engine remembers the word.

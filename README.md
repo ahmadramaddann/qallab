@@ -37,9 +37,20 @@
 
 نزّل من صفحة الإصدارات ملف `qallap-…-setup.exe` (أو النسخة المحمولة `zip`). الإصدارات الأولى **غير موقّعة** فسيحذّرك ويندوز؛ تأكد من الملف بمقارنة بصمته مع `SHA256SUMS`.
 
-### الاختصارات والإعدادات
+### النافذة: اختصاراتك والتجربة
 
-من قائمة أيقونة «ق» قرب الساعة: **تعديل الاختصارات** و**تعديل الإعدادات**. سطر لكل اختصار:
+انقر أيقونة قلّاب (الدائرة قرب الساعة) بالزر الأيسر:
+
+- **اختصاراتي:** جدول «تكتب ← فيظهر»، تضيف فيه وتعدّل وتحذف، ولا تكتب علامة `=` في خانة الاسم.
+- **كيف أستعمله:** شرح قصير بالمفاتيح المعمول بها.
+- **مربع التجربة** في أسفل الصفحتين، ولا يُحفظ ما يُكتب فيه.
+- زر **English / العربية** يبدّل لغة النافذة والقوائم.
+
+تظهر النافذة وحدها عند أول تشغيل. والنقر الأيمن على الأيقونة يفتح القائمة. وتُظهر الأيقونة **ق** حين تكتب بالعربية و**Q** حين تكتب بالإنجليزية.
+
+### تعديل الملف باليد، والإعدادات
+
+الاختصارات والإعدادات ملفان نصّيان في `%APPDATA%\qallap`، وتُفتح الإعدادات من القائمة «تعديل الإعدادات». سطر لكل اختصار:
 
 ```
 سلام = السلام عليكم ورحمة الله وبركاته
@@ -110,11 +121,25 @@ use Ctrl + Alt + V for Paste Special: change the key with `paste-cycle`.
 Get `qallap-…-setup.exe` (or the portable zip) from the releases page. Early releases are
 **unsigned**, so Windows will warn you; compare the file with `SHA256SUMS`.
 
-### Shortcuts and settings
+### The window: your shortcuts and a box to try
 
-Both are plain text files in `%APPDATA%\qallap`, opened from the tray menu. Saved changes
-apply at once. One shortcut per line, `name, alias = text`; `{date}` and `{time}` are filled
-in. Names work in either layout. Ideas: [`suggestions/common.txt`](suggestions/common.txt).
+Left click the Qallap icon (the circle near the clock):
+
+- **Shortcuts:** a table of what you type and what you get; add, change and delete there.
+  You never type the `=` in the name box.
+- **How to use:** a few lines naming the keys that are in use.
+- A **try box** at the bottom of both pages; nothing typed in it is saved.
+- The **العربية / English** button switches the language of the window and menus.
+
+The window opens by itself on the first start. Right click the icon for the menu. The icon
+shows **ق** while you type Arabic and **Q** while you type English.
+
+### Editing the files by hand
+
+Shortcuts and settings are plain text files in `%APPDATA%\qallap`; the settings open from
+"Edit settings" in the menu. Saved changes apply by themselves. One shortcut per line,
+`name, alias = text`; `{date}` and `{time}` are filled in. Names work in either layout.
+Ideas: [`suggestions/common.txt`](suggestions/common.txt).
 
 ### Trust
 

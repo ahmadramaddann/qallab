@@ -20,7 +20,8 @@ OutputDir=..\dist
 OutputBaseFilename=qallap-{#Version}-setup
 Compression=lzma2
 SolidCompression=yes
-AppMutex=Local\Qallap
+; The second name closes 0.1.0 when upgrading from it.
+AppMutex=Local\Qallap,Local\Qallab
 CloseApplications=yes
 UninstallDisplayIcon={app}\qallap.exe
 
@@ -29,6 +30,12 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 #if FileExists(CompilerPath + "Languages\Arabic.isl")
 Name: "arabic"; MessagesFile: "compiler:Languages\Arabic.isl"
 #endif
+
+[InstallDelete]
+; What 0.1.0 left under the old name. Its "Start with Windows" value stays for
+; the program to move to the new name.
+Type: files; Name: "{app}\qallab.exe"
+Type: files; Name: "{autoprograms}\Qallab.lnk"
 
 [Files]
 Source: "..\target\release\qallap.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -44,6 +51,7 @@ Name: "{autoprograms}\Qallap"; Filename: "{app}\qallap.exe"
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Qallap"; Flags: uninsdeletevalue dontcreatekey
 
 [Run]
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Qallab block"""; Flags: runhidden
 ; Block all outbound traffic from the program, whatever it might try.
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Qallap block"""; Flags: runhidden
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""Qallap block"" dir=out action=block program=""{app}\qallap.exe"" enable=yes"; Flags: runhidden

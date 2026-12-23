@@ -103,6 +103,18 @@ Copy three lines first. Keep Ctrl+Alt held between presses.
 | Start with Windows: starts after sign-in | | |
 | Install: firewall rule `Qallap block` exists. Uninstall: it is gone, your files stay | | |
 
+### Window, intro and icon (0.2.0)
+
+| Check | Win 10 | Win 11 |
+|---|---|---|
+| In the try box: `lvpfh` + double Shift, `=d `, undo; no stall | | |
+| Both languages at 100% and 150% scaling: nothing cut off; Arabic reads right to left | | |
+| Keyboard only: Tab reaches everything, Enter saves, Esc closes | | |
+| Add, change, delete; a comment in the file survives; a change made in Notepad shows | | |
+| The icon shows ق / Q in Notepad, Word, Edge and Windows Terminal | | |
+| First start shows "How to use" once; left click opens, right click gives the menu | | |
+| Upgrade from 0.1.0: one program left, shortcuts and "Start with Windows" kept, firewall rule `Qallap block` only | | |
+
 ## Known points to watch
 
 - Programs that raise a focus event on every keystroke would forget the word at

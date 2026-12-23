@@ -2,7 +2,20 @@
 
 All notable changes to Qallab are listed here.
 
-## [0.1.0] - not yet released
+## [0.2.0] - pre-release
+
+- New name: **Qallap** (the Arabic name stays قلّاب).
+- A window for shortcuts: see what you type and what you get, add, change and
+  delete them, and try them in a box.
+- A short "How to use" page in Arabic and English, shown on the first start.
+- The tray icon is a circle showing ق or Q for the language you are typing in.
+- A new shortcuts file has examples that work at once.
+- Upgrading from 0.1.0 keeps your shortcuts and settings.
+
+Not yet tested by hand on Windows: try it on unimportant text first. This
+release is not signed, so Windows will warn before running it.
+
+## [0.1.0] - pre-release
 
 First version.
 
