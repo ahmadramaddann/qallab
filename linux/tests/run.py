@@ -4,12 +4,15 @@
     run.py DIR PROGRAM [TEST...]    DIR as given to session.sh, PROGRAM from
                                     programs.py; all tests if none is named
 """
+import json
+import pathlib
 import sys
 import time
 import traceback
 from collections import Counter
+from contextlib import contextmanager
 
-from programs import ALT, CTRL, LEFT, PROGRAMS, SHIFT, SPACE, SUPER, TAB, end_of
+from programs import ALT, CTRL, HERE, LEFT, PROGRAMS, SHIFT, SPACE, SUPER, TAB, end_of
 from shell import UUID, Shell
 
 TESTS = {}
@@ -271,6 +274,170 @@ def other_layouts(p):
     p.type(WORD)
     p.double_shift()
     equal(p.result(FIXED), FIXED)
+
+
+class Frozen:
+    """The program's report stays as it is now, as in LibreOffice, which never
+    tells that the word was erased: every wait takes its full time."""
+
+    def __init__(self, p):
+        self.p = p
+
+    def __enter__(self):
+        self.p.s.js("{ const r = Main.inputMethod.getSurroundingText();"
+                    "Main.inputMethod.getSurroundingText = () => r; } 0")
+
+    def __exit__(self, *_):
+        self.p.s.js("delete Main.inputMethod.getSurroundingText; 0")
+
+
+def after(p, ms, code):
+    p.s.js(f"imports.gi.GLib.timeout_add(0, {ms}, () => {{ {code}; return false; }}); 0")
+
+
+@test
+def key_after_a_pause(p):
+    """The next key comes while the program still has not told."""
+    seen = {}
+    for ms in range(300, 520, 20):
+        p.reset()
+        p.type(WORD)
+        p.reported(WORD)
+        with Frozen(p):
+            p.double_shift()
+            after(p, ms, "global.q.taps([31])")
+            time.sleep(0.8)
+        if (got := p.result(FIXED + "س")) != FIXED + "س":
+            seen[ms] = got
+    equal(seen, {})
+
+
+@test
+def interrupted(p):
+    """Once the word is erased, the new one is typed whatever happens."""
+    seen = {}
+    for name, code in {
+        "layout": "global.q.source('us')",
+        "pause": f"{STATE}._hook.togglePause()",
+        "window": f"{STATE}._hook._interrupt()",
+        "error": f"{STATE}._hook._fail(new Error('x'))",
+    }.items():
+        p.reset()
+        p.type(WORD)
+        p.reported(WORD)
+        with Frozen(p):
+            p.double_shift()
+            after(p, 150, code)
+            time.sleep(0.8)
+        if (got := p.result(FIXED)) != FIXED:
+            seen[name] = got
+        restart(p)
+    equal(seen, {})
+
+
+@test
+def stream(p):
+    """Keys that keep coming while a held lam-alef waits: none lost or moved."""
+    for gap in (15, 30, 45):
+        p.reset()
+        p.type(WORD)
+        p.reported(WORD)
+        with Frozen(p):
+            p.double_shift(" b")
+            for n in range(24):
+                after(p, 20 + n * gap, f"global.q.taps([{(30, 31, 32, 33)[n % 4]}])")
+            time.sleep(1.6)
+        expected = FIXED + " لا" + "شسيب" * 6
+        equal(p.result(expected), expected)
+
+
+@test
+def capital_during_fix(p):
+    p.reset()
+    p.type(WORD)
+    p.s.js("global.q.taps([42, 42, 57]); global.q.key(42, true); global.q.taps([35]);"
+           "global.q.key(42, false); global.q.taps([31]); 0")
+    equal(p.result(FIXED + " أس"), FIXED + " أس")
+
+
+@test
+def ctrl_after_gesture(p):
+    # Figures first: Writer gives the first word of a text a capital.
+    for ms in (0, 1, 2, 3, 4, 5, 6, 8, 10, 15, 20, 60) * 3:
+        p.reset()
+        p.type("123 ")
+        p.type(WORD)
+        equal(p.result("123 " + WORD), "123 " + WORD)
+        p.double_shift()
+        after(p, ms, "global.q.key(29, true)")
+        time.sleep(0.3)
+        p.s.js("global.q.key(29, false); 0")
+        got = p.result("123 " + FIXED)
+        assert got in ("123 " + WORD, "123 " + FIXED), f"{ms} ms: {got!r}"
+
+
+@test
+def ibus_lost(p):
+    """Held keys arrive although GNOME has lost its connection to IBus."""
+    p.reset()
+    p.type(WORD)
+    p.reported(WORD)
+    with Frozen(p):
+        p.double_shift(" asd")
+        after(p, 200, "global.savedIbus = Main.inputMethod._context; Main.inputMethod._context = null")
+        time.sleep(0.8)
+        p.s.js("Main.inputMethod._context = global.savedIbus; 0")
+    equal(p.result(FIXED + " شسي"), FIXED + " شسي")
+
+
+@contextmanager
+def other_window(p, command, title):
+    first = p.state()["title"]
+    p.s.js(f"global.q.spawn({json.dumps(command)}); 0")
+    p.until(lambda: p.state()["title"] == title and p.state()["im"], title, 15)
+    windows = "global.get_window_actors().map(a => a.meta_window)"
+    try:
+        yield lambda: p.s.js(f"{windows}.find(w => w.title === {json.dumps(first)}).activate(0); 0")
+    finally:
+        p.s.js(f"{windows}.find(w => w.title === '{title}')?.delete(0); 0")
+        p.until(lambda: p.state()["title"] != title, "the window to close")
+        time.sleep(0.3)
+
+
+@test
+def shift_released_elsewhere(p):
+    """Shift goes down here and up where we cannot see it."""
+    p.reset()
+    p.s.js("global.q.key(42, true); 0")
+    path = f"{p.s.root}/other.json"
+    with other_window(p, f"/usr/bin/python3 {HERE}/fields.py {path}", "other.json") as back:
+        p.s.js(f"{{ const h = {STATE}._hook, f = h._filter;"
+               "h._filter = e => e.get_key_code() === 50 ? false : f.call(h, e);"
+               "global.q.key(42, false);"
+               "imports.gi.GLib.timeout_add(0, 100, () => { delete h._filter; return false; }); } 0")
+        time.sleep(0.3)
+        back()
+        p.until(lambda: p.state()["title"] != "other.json" and p.state()["im"], "back")
+        fixes(p)
+
+
+@test
+def then_a_terminal(p):
+    """A program that reports nothing, after one that does."""
+    p.reset()
+    p.type("hello")
+    equal(p.result("hello"), "hello")
+    out = pathlib.Path(p.s.root, "term.txt")
+    with other_window(p, f"/usr/bin/python3 {HERE}/term.py {out}", "qallap-term"):
+        time.sleep(1)
+        p.source("us")
+        time.sleep(0.1)
+        p.type(WORD)
+        p.double_shift()
+        time.sleep(0.6)
+        p.keys([28])
+        time.sleep(0.2)
+        equal(out.read_text(), FIXED + "\n")
 
 
 def fixes(p):

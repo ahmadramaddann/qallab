@@ -80,8 +80,9 @@ each key before IBus and the program do. `hook.js` gives the key to `core` throu
    extensions clicks inside windows; this check is what covers them.
 2. Send Backspaces, and wait until the program reports the word gone. Text typed
    sooner can land among the letters still being erased.
-3. Once Backspaces are sent the new text is always typed, at the latest just before
-   `core` lets the held keys go. LibreOffice never reports the erasing, so there it
+3. Once Backspaces are sent the new text is owed, and `_pay` types it: when the word is
+   gone, or before anything that ends the wait, such as `core` letting the held keys go,
+   a change of window, a pause or an error. Otherwise the word would be lost. LibreOffice never reports the erasing, so there it
    always takes that long. Terminals report nothing at all, and get 50 ms.
 4. Change the layout and wait for GNOME to say it has, then send on the held keys,
    through IBus again.

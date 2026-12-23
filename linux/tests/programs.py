@@ -68,6 +68,13 @@ class Program:
             time.sleep(0.02)
         raise TimeoutError(what)
 
+    def reported(self, text):
+        """Waits until the program tells GNOME that this is before the cursor."""
+        def told():
+            around, cursor, _ = self.state()["around"]
+            return (around or "")[:cursor].endswith(text)
+        self.until(told, "the program's report")
+
     def result(self, expected, seconds=1.2):
         """The text once it is as expected and stays so, or whatever it is."""
         end = time.monotonic() + seconds

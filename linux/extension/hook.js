@@ -27,19 +27,20 @@ const PURPOSE_TERMINAL = 10;
 const HINT_PRIVATE = 1 << 11;
 const HINT_HIDDEN = 1 << 12;
 
-const {CONTROL_MASK, MOD1_MASK, MOD4_MASK, SUPER_MASK} = Clutter.ModifierType;
-// Key codes of the modifiers other than Shift, and what the state shows for them.
+const {CONTROL_MASK, MOD1_MASK, MOD4_MASK, SHIFT_MASK, SUPER_MASK} = Clutter.ModifierType;
+const SHIFTS = [42, 54];
+// Key codes of the modifiers, and what an event's state shows for them.
 const MODIFIERS = [
+    [SHIFTS, SHIFT_MASK],
     [[29, 97], CONTROL_MASK],
     [[56], MOD1_MASK],
     [[125, 126], MOD4_MASK | SUPER_MASK],
 ];
 const RIGHT_ALT = 100;
-const SHIFTS = [42, 54];
 const CAPS_LOCK = 58;
 
 // How long to wait, in milliseconds.
-const WORD_SHOWN = 150; // for the program to report the word
+const WORD_SHOWN = 150; // for IBus, and then the program to report the word
 const WORD_GONE = 470; // and then to report it erased, counted from the start
 const WORD_GONE_HOLDING = 320; // the same when keys are held: core gives up at 350
 const NO_REPORT = 50; // in programs that report nothing
@@ -70,7 +71,9 @@ export class Hook {
         this._onError = onError;
         this._on = false;
         this._held = []; // events core holds, oldest first
-        this._sending = []; // held events now being sent on
+        this._after = []; // events that must wait for a replay to end
+        this._owed = null; // the text still to be typed for an erased word
+        this._layoutChange = null; // a change of layout GNOME has not finished
         this._down = new Set(); // modifiers we saw pressed
         this._pending = 0; // events IBus has not answered
         this._own = 0; // our Backspaces still to come through
@@ -103,7 +106,7 @@ export class Hook {
             };
         });
         this._injections.overrideMethod(proto, 'vfunc_focus_out', original => function () {
-            hook._guard(() => hook._interrupt());
+            hook._guard(() => hook._leave());
             return original.call(this);
         });
         im.notify_key_event = function (event, handled) {
@@ -134,6 +137,10 @@ export class Hook {
         if (!this._on)
             return;
         this._on = false;
+        const owed = this._owed;
+        this._owed = null;
+        if (owed && Main.inputMethod.currentFocus)
+            Main.inputMethod.commit(owed.text);
         this._injections.clear();
         delete Main.inputMethod.notify_key_event;
         for (const [object, id] of this._signals)
@@ -143,16 +150,17 @@ export class Hook {
             GLib.source_remove(this._tickId);
         this._tickId = 0;
         this._wake();
-        for (const event of [...this._sending, ...this._held])
-            this._pass(event);
-        this._sending = [];
+        for (const event of [...this._held, ...this._after])
+            this._resend(event);
         this._held = [];
+        this._after = [];
         this._keyboard.run_dispose();
         this._keyboard = null;
     }
 
     togglePause() {
         this._guard(() => {
+            this._pay();
             const {paused, job} = this._core.togglePause(now());
             this._run(job);
             this._onPaused(paused);
@@ -192,6 +200,12 @@ export class Hook {
         return waiting;
     }
 
+    /** As _pass, for an event GNOME was told is dealt with: it must go on. */
+    _resend(event) {
+        if (!this._pass(event))
+            Main.inputMethod.notify_key_event(event, false);
+    }
+
     _filter(event) {
         if (!this._on || event.get_state() & IGNORED_MASK)
             return this._filterOriginal.call(Main.inputMethod, event);
@@ -212,17 +226,25 @@ export class Hook {
             if (verdict === HOLD) {
                 this._held.push(event.copy());
                 answer = true;
+            } else if (this._replay) {
+                // Older keys are still being sent on.
+                this._after.push(event.copy());
+                answer = true;
             } else {
                 answer = this._pass(event);
             }
             this._run(job);
             if (unknown)
                 this._interrupt();
-            // Keys core kept for itself go no further.
-            if (!this._core.busy())
-                this._held = [];
+            this._dropKept();
         });
         return answer ?? this._filterOriginal.call(Main.inputMethod, event);
+    }
+
+    /** Keys core kept for itself go no further. */
+    _dropKept() {
+        if (!this._core.busy() && !this._replay)
+            this._held = [];
     }
 
     _giveToCore(event, origin) {
@@ -263,7 +285,7 @@ export class Hook {
             else
                 this._down.delete(code);
         }
-        if (!down || known || code === RIGHT_ALT || code === CAPS_LOCK || SHIFTS.includes(code))
+        if (!down || known || code === RIGHT_ALT || code === CAPS_LOCK)
             return false;
         const state = event.get_state();
         let unknown = false;
@@ -281,7 +303,18 @@ export class Hook {
         return unknown;
     }
 
+    /** The keyboard goes elsewhere, and releases may be made there. */
+    _leave() {
+        this._interrupt();
+        this._own = 0;
+        if (!this._core.busy()) {
+            this._down.clear();
+            this._core.releaseAll();
+        }
+    }
+
     _interrupt() {
+        this._pay();
         this._typed = null;
         this._run(this._core.interrupt(now()));
         this._wake();
@@ -296,8 +329,11 @@ export class Hook {
             this._onPaused(job.paused);
         else if (job.kind === 'replace')
             this._replace(job).catch(error => this._fail(error));
-        else if (job.kind === 'replay')
+        else if (job.kind === 'replay') {
+            // Core may have given a fix up; its text goes before these keys.
+            this._pay();
             this._startReplay(job);
+        }
     }
 
     _startTicking() {
@@ -322,27 +358,40 @@ export class Hook {
             : this._sendOn(job);
         this._replay = replay;
         replay.then(() => {
-            if (this._replay === replay)
-                this._replay = null;
+            if (this._replay !== replay)
+                return;
+            this._replay = null;
+            this._guard(() => {
+                const after = this._after;
+                this._after = [];
+                for (const event of after)
+                    this._resend(event);
+                this._dropKept();
+            });
         }).catch(error => this._fail(error));
     }
 
     async _sendOn(job) {
+        if (this._layoutChange)
+            await this._layoutChange;
         if (!this._on)
             return;
-        this._sending = this._held;
-        this._held = [];
         const text = this._before();
         let typed = 0;
         for (const {code, down} of job.keys) {
-            const event = this._take(code, down);
-            if (!event)
+            const at = this._held.findIndex(event => event.get_key_code() - 8 === code &&
+                (event.type() === Clutter.EventType.KEY_PRESS) === down);
+            if (at < 0)
                 continue;
+            // It stays in the list until it is dealt with, in case of an error.
+            const event = this._held[at];
             const {verdict, job: next} = this._giveToCore(event, REPLAY);
             if (verdict === HOLD) {
+                this._forget(event);
                 this._held.push(event);
             } else if (verdict === PASS) {
-                this._pass(event);
+                this._forget(event);
+                this._resend(event);
                 typed += down && !SHIFTS.includes(code) ? 1 : 0;
             } else {
                 // Text would overtake the keys sent just before it.
@@ -355,25 +404,37 @@ export class Hook {
                     if (!this._on)
                         return;
                 }
+                this._forget(event);
                 Main.inputMethod.commit(next.text);
                 typed += [...next.text].length;
                 continue;
             }
             this._run(next);
         }
-        this._sending = [];
         this._run(this._core.done(job.ticket, now()));
     }
 
-    /** The oldest held event for this key; older ones were kept by core. */
-    _take(code, down) {
-        while (this._sending.length > 0) {
-            const event = this._sending.shift();
-            if (event.get_key_code() - 8 === code &&
-                (event.type() === Clutter.EventType.KEY_PRESS) === down)
-                return event;
-        }
-        return null;
+    _forget(event) {
+        const at = this._held.indexOf(event);
+        if (at >= 0)
+            this._held.splice(at, 1);
+    }
+
+    /**
+     * Types the text owed for an erased word. Called when the program has
+     * erased it, and before anything else that ends the wait: from the first
+     * Backspace on, giving up would lose the word.
+     */
+    _pay() {
+        const owed = this._owed;
+        this._owed = null;
+        if (!owed || !Main.inputMethod.currentFocus)
+            return;
+        const report = this._report();
+        Main.inputMethod.commit(owed.text);
+        this._typed = {text: owed.text, left: owed.left, report};
+        if (owed.layout !== 0 && owed.layout !== this._layout())
+            this._switchLayout(owed.layout);
     }
 
     async _replace(job) {
@@ -390,9 +451,10 @@ export class Hook {
         };
 
         // Backspaces must come after every key still in IBus.
-        if (!await this._until(() => this._pending === 0, WORD_SHOWN, live))
+        if (!await this._until(() => this._pending === 0, WORD_SHOWN, live) || !live())
             return abandon('abandoned');
-        if (!im.currentFocus || im.hasPreedit())
+        // With Ctrl held Backspace erases more than one letter.
+        if (!im.currentFocus || im.hasPreedit() || this._chord())
             return abandon('refused');
         let left = null;
         let stale = false;
@@ -403,14 +465,19 @@ export class Hook {
             stale = () => this._typed?.text === job.was && this._report() === this._typed.report;
             const shown = () => !this._selecting() && (stale() ||
                 this._before()?.slice(-word.length).join('') === job.was);
-            if (word.length > 0 && !await this._until(shown, WORD_SHOWN, live))
+            // One limit for both waits, so that time is left for erasing.
+            const wait = Math.max(1, start + WORD_SHOWN - now());
+            if (word.length > 0 && !await this._until(shown, wait, live))
                 return abandon('refused');
             const text = this._before();
+            if (text === null || this._chord())
+                return abandon('refused');
             stale = stale();
             left = stale ? this._typed.left
                 : text.slice(0, text.length - job.erase).slice(-COMPARED).join('');
         }
 
+        this._owed = {text: job.text, layout: job.layout, left};
         this._own = job.erase * 2;
         for (let i = 0; i < job.erase; i++) {
             const time = GLib.get_monotonic_time();
@@ -435,18 +502,26 @@ export class Hook {
         if (!live())
             return;
 
-        const report = this._report();
-        im.commit(job.text);
-        this._typed = {text: job.text, left, report};
         this.stats[left === null ? 'blind' : late() ? 'late' : 'confirmed']++;
-        if (job.layout !== 0 && job.layout !== this._layout())
-            await this._switchLayout(job.layout);
+        this._pay();
+        if (this._layoutChange)
+            await this._layoutChange;
         if (live())
             this._run(this._core.done(job.ticket, now()));
     }
 
+    /**
+     * Whether a modifier other than Shift is down, whether or not its key has
+     * come to us yet.
+     */
+    _chord() {
+        const [, , state] = global.get_pointer();
+        return (state & (CONTROL_MASK | MOD1_MASK | MOD4_MASK | SUPER_MASK)) !== 0 ||
+            [...this._down].some(code => !SHIFTS.includes(code));
+    }
+
     /** GNOME changes the layout a moment after being asked. */
-    async _switchLayout(layout) {
+    _switchLayout(layout) {
         const source = Object.values(this._sources.inputSources)
             .find(s => s.type === 'xkb' && layoutNumber(s.id) === layout);
         if (!source)
@@ -455,7 +530,12 @@ export class Hook {
         this._switching = true;
         source.activate(true);
         this._switching = false;
-        await this._until(() => this._keymapChanges !== before, LAYOUT);
+        const change = this._until(() => this._keymapChanges !== before, LAYOUT);
+        this._layoutChange = change;
+        change.then(() => {
+            if (this._layoutChange === change)
+                this._layoutChange = null;
+        }).catch(error => this._fail(error));
     }
 
     /** The characters before the cursor, or null if the program does not say. */
