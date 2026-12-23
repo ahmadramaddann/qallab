@@ -6,6 +6,37 @@
 replacements, and the parts of `win` that need no Windows. On Windows it also
 checks the test key tables against `ToUnicodeEx` and the clipboard round trip.
 
+## The GNOME extension
+
+```sh
+linux/tests/all.sh /tmp/qallap-tests gtk,firefox
+linux/tests/all.sh /tmp/qallap-tests terminal,chromium,code,writer fix fix_typing undo_trials
+python3 linux/gen_tables.py --check
+```
+
+On Ubuntu 26.04. Each program runs in a hidden GNOME session with its own settings,
+never on the desktop in use. `chromium` is Vivaldi, for its engine. The first line
+takes about three minutes, the second about ten. Leave the computer alone meanwhile:
+a busy one answers late, and a fix is then not made. Text that is wrong, rather than
+unchanged, is always a fault.
+
+Then by hand on the real desktop, with `gswitch` stopped and made-up text. Type
+`lvpfh`, double Shift → `مرحبا`; again → `lvpfh`; keep typing during a fix.
+
+| Check | Ubuntu 26.04 |
+|---|---|
+| Text Editor, Firefox (address bar and a web form), Files rename | |
+| VS Code: editor and its terminal | |
+| LibreOffice Writer and a Calc cell | |
+| Ptyxis | |
+| Chromium or Chrome | |
+| Password fields in Firefox, Settings and the unlock prompt: nothing happens | |
+| Click elsewhere, then double Shift: nothing changes | |
+| Super+Space and Alt+Tab, then a fix: works, no stuck key | |
+| Lock and unlock, sleep and wake: works, no stuck key; a pause is still on | |
+| The icon shows ق / Q and dims when paused; its menu reads well in Arabic | |
+| Holding a key, and typing fast for a minute: nothing lost or doubled | |
+
 ## Manual, before each release
 
 Use made-up text. Run on **Windows 10** and **Windows 11**, with Arabic (101) and

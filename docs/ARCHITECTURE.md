@@ -1,10 +1,13 @@
 # How Qallap is put together
 
-Two crates. Every **decision** is in `core`; every **Windows call** is in `win`.
+Every **decision** is in `core`; every **Windows call** is in `win`, every **GNOME call**
+in `linux/extension`.
 
 ```
 crates/core   no dependencies, no unsafe, tested on any computer
 crates/win    hooks, sending keys, layouts, focus, clipboard, tray
+crates/wasm   core's Session as WebAssembly: plain functions of numbers
+linux         the GNOME extension, its build and its tests
 ```
 
 ## core
@@ -64,6 +67,32 @@ A paste key is pressed while Ctrl and Alt are held, and a pasted item can be lon
 - Keys wait for the whole item: 500 ms plus 3 ms a character. One round of pasting
   is at most 10,000 characters, so the worst wait is about 30 seconds, and a click
   ends it at once.
+
+## On GNOME
+
+The extension replaces `vfunc_filter_key_event` of GNOME's input method, so it sees
+each key before IBus and the program do. `hook.js` gives the key to `core` through
+`core.js`, and carries out the job that comes back; the form of a job is in
+`crates/wasm/src/door.rs`. One fix:
+
+1. Wait until IBus has answered every earlier key, then until the program reports
+   the word before the cursor. If it does not, nothing is done. GNOME does not show
+   extensions clicks inside windows; this check is what covers them.
+2. Send Backspaces, and wait until the program reports the word gone. Text typed
+   sooner can land among the letters still being erased.
+3. Once Backspaces are sent the new text is always typed, at the latest just before
+   `core` lets the held keys go. LibreOffice never reports the erasing, so there it
+   always takes that long. Terminals report nothing at all, and get 50 ms.
+4. Change the layout and wait for GNOME to say it has, then send on the held keys,
+   through IBus again.
+
+Firefox does not report text that Qallap typed, nor a report equal to the last one.
+Undo there compares with the report from before, and waits for the full time.
+
+Any exception, from JavaScript or a trap in the WebAssembly, removes the hook and
+sends on the held keys. `linux/check-modules.sh` allows only a short list of modules.
+`crates/wasm/src/tables.rs` is written by `linux/gen_tables.py` from Ubuntu's keyboard
+data.
 
 ## Safety rules built into the code
 

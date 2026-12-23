@@ -59,6 +59,23 @@ d, date = {date}
 
 `{date}` تاريخ اليوم و`{time}` الساعة. واقتراحات جاهزة في [`suggestions/common.txt`](suggestions/common.txt).
 
+### على أوبونتو (مرحلة أولى للتجربة)
+
+إضافة لسطح مكتب GNOME 50 على أوبونتو 26.04 (Wayland). فيها الآن: تحويل آخر كلمة بضغط Shift مرتين، وإرجاعها، والإيقاف المؤقت من الأيقونة أو بـ Ctrl + Shift + F12. أما الاختصارات وتحويل التحديد وسجل اللصق والنافذة فلم تُضَف بعد.
+
+1. إن كنت تستعمل `gswitch` فأوقفه أولًا، فلا يعمل الاثنان معًا.
+2. ثبّت الملف: `gnome-extensions install qallap@ahmadramaddann.github.io.zip`
+3. سجّل الخروج ثم الدخول مرة واحدة.
+4. فعّلها: `gnome-extensions enable qallap@ahmadramaddann.github.io`
+
+تحتاج أن تكون العربية والإنجليزية (الأمريكية أو البريطانية) مضافتين في إعدادات لوحة المفاتيح. ولإزالتها: `gnome-extensions uninstall qallap@ahmadramaddann.github.io`
+
+- لا تطلب صلاحية المدير، ولا تقرأ جهاز لوحة المفاتيح مباشرة، ولا تعمل على شاشة القفل.
+- عند أي خطأ تتوقف وحدها وتبقى لوحة المفاتيح سليمة، وتبهت الأيقونة.
+- بعض البرامج لا تخبر أن الحقل سري، وكذلك كلمة المرور في الطرفية: **أوقفها مؤقتًا** هناك.
+- لا تعمل في برامج X11 القديمة. ويتأخر الإصلاح في LibreOffice نحو نصف ثانية.
+- الإضافة جزء من GNOME نفسه، فلا يمكن تخصيصها بقاعدة جدار حماية؛ وبدلًا من ذلك يفشل بناؤها إن استعملت الشبكة أو شغّلت برنامجًا آخر.
+
 ### الأمانة أولًا
 
 البرنامج يرى كل ما تكتب، فهو **أمانة**:
@@ -141,6 +158,29 @@ Shortcuts and settings are plain text files in `%APPDATA%\qallap`; the settings 
 `name, alias = text`; `{date}` and `{time}` are filled in. Names work in either layout.
 Ideas: [`suggestions/common.txt`](suggestions/common.txt).
 
+### On Ubuntu (a first stage, to try)
+
+An extension for GNOME 50 on Ubuntu 26.04 (Wayland). It fixes the last word with a double
+Shift, puts it back, and pauses from its icon or with Ctrl + Shift + F12. Shortcuts,
+selections, paste history and the window are not in it yet.
+
+1. If you use `gswitch`, stop it first: the two cannot work together.
+2. `gnome-extensions install qallap@ahmadramaddann.github.io.zip`
+3. Log out and in once.
+4. `gnome-extensions enable qallap@ahmadramaddann.github.io`
+
+Arabic and English (US or UK) must both be in your keyboard settings. To remove it:
+`gnome-extensions uninstall qallap@ahmadramaddann.github.io`
+
+- It needs no administrator rights, does not read the keyboard device, and is off on the
+  lock screen.
+- On any error it stops by itself, leaves the keyboard working and dims its icon.
+- Some programs do not say a field is secret, and terminal password prompts cannot be
+  detected: pause it there.
+- It does not work in old X11 programs. In LibreOffice a fix takes about half a second.
+- An extension is part of GNOME itself, so no firewall rule can be made for it alone.
+  Instead, its build fails if it uses the network or starts another program.
+
 ### Trust
 
 - **No network.** No networking library is imported (checked on every build), and the
@@ -183,6 +223,7 @@ Ideas: [`suggestions/common.txt`](suggestions/common.txt).
 
 ```sh
 cargo build --release      # on Windows 10 or 11, with Rust stable
+linux/build.sh             # the GNOME extension; needs the wasm32-unknown-unknown target
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and

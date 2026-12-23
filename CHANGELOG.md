@@ -2,6 +2,12 @@
 
 All notable changes to Qallab are listed here.
 
+## Unreleased
+
+- **Ubuntu 26.04 (GNOME 50, Wayland), first stage:** a GNOME extension that fixes
+  the last word with a double Shift, undoes it, and can be paused. Shortcuts,
+  selections, paste history and the window are not in it yet.
+
 ## [0.2.3] - pre-release
 
 - A new program icon, drawn from the author's sketch: ق and Q in one face, with
