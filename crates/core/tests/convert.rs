@@ -12,6 +12,14 @@ fn words_convert_both_ways() {
     }
 }
 
+/// The examples the "How to use" page gives.
+#[test]
+fn the_help_examples_are_true() {
+    for (typed, meant) in [("sghl", "سلام"), ("hgsghl ugd;l", "السلام عليكم")] {
+        assert_eq!(convert_text(typed, &us(), &arabic101()), meant);
+    }
+}
+
 #[test]
 fn lam_alef_is_one_key() {
     assert_eq!(convert_text("b", &us(), &arabic101()), "لا");

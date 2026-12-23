@@ -2,6 +2,14 @@
 
 All notable changes to Qallab are listed here.
 
+## [0.2.1] - pre-release
+
+- "How to use" explains each feature step by step, with examples, and scrolls.
+- The label above the try box names the gesture you have set.
+- The project is now at github.com/ahmadramaddann/qallap.
+
+Windows will warn before running it, since it is not signed yet.
+
 ## [0.2.0] - pre-release
 
 - New name: **Qallap** (the Arabic name stays قلّاب).

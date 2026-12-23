@@ -22,7 +22,7 @@ use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow};
 use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, GetFocus, SetFocus};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, ES_AUTOHSCROLL, ES_AUTOVSCROLL, ES_MULTILINE,
-    ES_WANTRETURN, GetClientRect, GetDlgItem, GetNextDlgTabItem, GetWindowRect,
+    ES_READONLY, ES_WANTRETURN, GetClientRect, GetDlgItem, GetNextDlgTabItem, GetWindowRect,
     GetWindowTextLengthW, GetWindowTextW, HMENU, IDC_ARROW, IDCANCEL, IDNO, IDOK, IDYES,
     IsDialogMessageW, LoadCursorW, MB_DEFBUTTON2, MB_ICONQUESTION, MB_RIGHT, MB_RTLREADING,
     MB_YESNO, MSG, MessageBoxW, RegisterClassW, SW_HIDE, SW_SHOW, SW_SHOWNORMAL, SWP_NOACTIVATE,
@@ -200,8 +200,9 @@ pub fn set_options(options: Options) {
 fn fill_how_to(window: HWND) {
     let (options, lang) =
         STATE.with_borrow(|state| (state.options.clone().unwrap_or_default(), state.lang));
-    let text = strings::how_to(&options, lang).join("\r\n\r\n");
+    let text = strings::how_to(&options, lang).join("\r\n");
     set_text(window, ID_HOW_TO, &text);
+    set_text(window, ID_TRY_LABEL, &strings::try_label(&options, lang));
 }
 
 /// Saves the other language and builds the window again, mirrored as it needs.
@@ -343,7 +344,16 @@ fn add_controls(window: HWND, lang: Lang) -> windows::core::Result<()> {
         | WINDOW_STYLE(LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | LVS_NOSORTHEADER);
     child(window, w!("BUTTON"), ID_LANGUAGE, WS_TABSTOP, flat)?;
     child(window, w!("SysTabControl32"), ID_TABS, WS_TABSTOP, flat)?;
-    child(window, w!("STATIC"), ID_HOW_TO, plain, flat)?;
+    // A read-only box, so that a long page can be scrolled, with keys too.
+    child(
+        window,
+        w!("EDIT"),
+        ID_HOW_TO,
+        WS_TABSTOP
+            | WS_VSCROLL
+            | WINDOW_STYLE((ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY) as u32),
+        WS_EX_CLIENTEDGE,
+    )?;
     child(window, w!("SysListView32"), ID_LIST, list, flat)?;
     child(window, w!("STATIC"), ID_NAME_LABEL, plain, flat)?;
     child(window, w!("STATIC"), ID_EQUALS, plain, flat)?;
@@ -374,7 +384,6 @@ fn add_controls(window: HWND, lang: Lang) -> windows::core::Result<()> {
         (ID_ADD, strings::say(Text::Add, lang)),
         (ID_SAVE, strings::say(Text::SaveChange, lang)),
         (ID_DELETE, strings::say(Text::Delete, lang)),
-        (ID_TRY_LABEL, strings::try_label(lang)),
     ] {
         set_text(window, id, text);
     }
