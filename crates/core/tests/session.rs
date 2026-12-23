@@ -6,12 +6,12 @@ mod common;
 use std::collections::VecDeque;
 
 use common::{AR, US, layouts, now, type_into};
-use qallab_core::engine::{Engine, Field, LayoutId, Options};
-use qallab_core::gate::{Gate, Verdict};
-use qallab_core::gesture::Trigger;
-use qallab_core::keys::{KeyInput, scan};
-use qallab_core::session::{Job, Origin, Session, Work};
-use qallab_core::shortcuts::{Shortcut, parse_shortcuts};
+use qallap_core::engine::{Engine, Field, LayoutId, Options};
+use qallap_core::gate::{Gate, Verdict};
+use qallap_core::gesture::Trigger;
+use qallap_core::keys::{KeyInput, scan};
+use qallap_core::session::{Job, Origin, Session, Work};
+use qallap_core::shortcuts::{Shortcut, parse_shortcuts};
 
 const CTRL: u16 = 0x1D;
 const F12: u16 = 0x58;
@@ -533,7 +533,7 @@ fn a_single_key_trigger_never_reaches_the_program() {
 }
 
 #[test]
-fn the_trigger_key_is_left_alone_when_qallab_is_not_acting() {
+fn the_trigger_key_is_left_alone_when_qallap_is_not_acting() {
     let options = Options {
         trigger: Trigger::Key(F5),
         ..Options::default()
@@ -664,9 +664,9 @@ fn letting_go_of_a_lifted_key_leaves_nothing_down() {
     assert_eq!(r.got, [(C, true)]);
 }
 
-/// The paste keys and Esc are Qallab's own, so they bring nothing back.
+/// The paste keys and Esc are Qallap's own, so they bring nothing back.
 #[test]
-fn qallab_keys_do_not_bring_the_modifiers_back() {
+fn qallap_keys_do_not_bring_the_modifiers_back() {
     let mut r = copies(&["A", "B"]);
     r.down(scan::LSHIFT);
     start_paste(&mut r);

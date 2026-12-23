@@ -1,7 +1,7 @@
 mod common;
 
 use common::stroke;
-use qallab_core::memory::Word;
+use qallap_core::memory::Word;
 
 fn word(typed: &[&str]) -> Word {
     let mut word = Word::default();

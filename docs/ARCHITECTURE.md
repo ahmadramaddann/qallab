@@ -1,4 +1,4 @@
-# How Qallab is put together
+# How Qallap is put together
 
 Two crates. Every **decision** is in `core`; every **Windows call** is in `win`.
 

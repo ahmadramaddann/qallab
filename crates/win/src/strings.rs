@@ -1,6 +1,6 @@
-//! Everything Qallab says, in Arabic and English.
+//! Everything Qallap says, in Arabic and English.
 
-use qallab_core::settings::Language;
+use qallap_core::settings::Language;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Lang {
@@ -30,7 +30,11 @@ pub const ITEMS: [Item; 7] = [
     Item::Exit,
 ];
 
-const NAME: &str = "قلّاب Qallab — يقلب الخطأ صح!";
+const NAME: &str = "قلّاب Qallap — يقلب الخطأ صح!";
+
+/// Shown when 0.1.0 is still running, before any setting is read.
+pub const CLOSE_THE_OLD_ONE: &str = "أغلق البرنامج القديم Qallab من أيقونته، ثم شغّل قلّاب من جديد.\n\n\
+    Close the old Qallab from its tray icon, then start Qallap again.";
 
 /// `ui_language` is the Windows language id of the user interface.
 pub fn lang(setting: Language, ui_language: u16) -> Lang {
@@ -112,7 +116,7 @@ pub fn about(lang: Lang) -> String {
 
 #[cfg(test)]
 mod tests {
-    use qallab_core::settings::Language;
+    use qallap_core::settings::Language;
 
     use super::*;
 
@@ -152,7 +156,7 @@ mod tests {
     fn the_tooltip_says_what_is_wrong_and_fits() {
         for lang in [Lang::Arabic, Lang::English] {
             let plain = tooltip(lang, true, false, &[]);
-            assert_eq!(plain, "قلّاب Qallab — يقلب الخطأ صح!");
+            assert_eq!(plain, "قلّاب Qallap — يقلب الخطأ صح!");
             let off = tooltip(
                 lang,
                 false,

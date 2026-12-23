@@ -1,5 +1,5 @@
 # Fails if the program imports any Windows networking library.
-#   pwsh scripts/check-imports.ps1 target/release/qallab.exe
+#   pwsh scripts/check-imports.ps1 target/release/qallap.exe
 param([Parameter(Mandatory)][string]$Exe)
 $ErrorActionPreference = 'Stop'
 

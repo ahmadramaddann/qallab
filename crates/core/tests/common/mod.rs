@@ -1,8 +1,8 @@
 //! US and Arabic 101 fixtures shared by the tests.
 #![allow(dead_code)]
 
-use qallab_core::keys::Stroke;
-use qallab_core::table::KeyTable;
+use qallap_core::keys::Stroke;
+use qallap_core::table::KeyTable;
 
 /// Scan codes of the printable keys, in the same order as the strings below.
 const ROWS: [&[u16]; 4] = [
@@ -118,10 +118,10 @@ pub fn arabic101() -> KeyTable {
 // ---------------------------------------------------------------------------
 // A simulated editor in front of the engine.
 
-use qallab_core::engine::{Action, Engine, Field, LayoutId, Layouts, Options};
-use qallab_core::keys::{KeyInput, scan};
-use qallab_core::shortcuts::{LocalTime, Shortcut};
-use qallab_core::table::KeyOut;
+use qallap_core::engine::{Action, Engine, Field, LayoutId, Layouts, Options};
+use qallap_core::keys::{KeyInput, scan};
+use qallap_core::shortcuts::{LocalTime, Shortcut};
+use qallap_core::table::KeyOut;
 
 pub const CTRL: u16 = scan::CTRL;
 pub const ALT: u16 = scan::ALT;
@@ -172,7 +172,7 @@ pub fn type_into(text: &mut String, held: &[u16], table: &KeyTable, code: u16) {
         return;
     }
     let shift = has(scan::LSHIFT) || has(scan::RSHIFT);
-    let stroke = qallab_core::keys::Stroke {
+    let stroke = qallap_core::keys::Stroke {
         scan: code,
         shift,
         caps: false,

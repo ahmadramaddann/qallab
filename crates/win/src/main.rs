@@ -1,6 +1,6 @@
-//! Qallab (قلّاب): fixes text typed in the wrong keyboard layout.
+//! Qallap (قلّاب): fixes text typed in the wrong keyboard layout.
 //!
-//! Every decision is made in `qallab-core`. This program only connects those
+//! Every decision is made in `qallap-core`. This program only connects those
 //! decisions to Windows. It uses no network API of any kind.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 // The parts that need no Windows calls are also built and tested elsewhere.
@@ -31,7 +31,7 @@ mod fixtures;
 
 #[cfg(not(windows))]
 fn main() {
-    println!("Qallab runs on Windows only");
+    println!("Qallap runs on Windows only");
 }
 
 #[cfg(windows)]
@@ -48,12 +48,22 @@ fn main() -> windows::core::Result<()> {
 
     harden::apply();
 
+    if old_program_running() {
+        return Ok(());
+    }
+
     // One copy per signed-in user; the handle lives as long as the process.
     // SAFETY: a constant name.
-    let _single = unsafe { CreateMutexW(None, false, w!(r"Local\Qallab")) }?;
+    let _single = unsafe { CreateMutexW(None, false, w!(r"Local\Qallap")) }?;
     // SAFETY: read straight after the call that set it.
     if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
         return Ok(());
+    }
+
+    if let (Some(old), Some(new)) = (paths::old_data_dir(), paths::data_dir()) {
+        // If this fails the new folder starts with the examples; the old
+        // files are still where they were.
+        let _ = paths::migrate_data(&old, &new);
     }
 
     // Create this thread's message queue before anyone posts to it.
@@ -98,4 +108,30 @@ fn main() -> windows::core::Result<()> {
     )?;
     let _ = tray.join();
     Ok(())
+}
+
+/// Two programs would both act on every gesture, so say so and stop.
+#[cfg(windows)]
+fn old_program_running() -> bool {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE};
+    use windows::Win32::UI::WindowsAndMessaging::{MB_ICONWARNING, MB_OK, MessageBoxW};
+    use windows::core::{HSTRING, w};
+
+    // SAFETY: a constant name; the handle is closed straight away.
+    let Ok(old) = (unsafe { OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, w!(r"Local\Qallab")) })
+    else {
+        return false;
+    };
+    // SAFETY: the handle just opened; the strings outlive the calls.
+    unsafe {
+        let _ = CloseHandle(old);
+        MessageBoxW(
+            None,
+            &HSTRING::from(strings::CLOSE_THE_OLD_ONE),
+            w!("Qallap"),
+            MB_OK | MB_ICONWARNING,
+        );
+    }
+    true
 }

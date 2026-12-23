@@ -1,8 +1,8 @@
 mod common;
 
 use common::{AR, Desk, US, now};
-use qallab_core::engine::{Action, Field};
-use qallab_core::shortcuts::parse_shortcuts;
+use qallap_core::engine::{Action, Field};
+use qallap_core::shortcuts::parse_shortcuts;
 
 const BACKSPACE: u16 = 0x0E;
 
@@ -180,7 +180,7 @@ fn a_late_answer_after_more_typing_is_ignored() {
 }
 
 /// Types `=eml ` with no shortcuts loaded and returns the question asked.
-fn capture_query(d: &mut Desk) -> qallab_core::engine::Query {
+fn capture_query(d: &mut Desk) -> qallap_core::engine::Query {
     let list = std::mem::take(&mut d.shortcuts);
     d.type_keys("=eml ");
     d.shortcuts = list;

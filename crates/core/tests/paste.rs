@@ -3,7 +3,7 @@
 mod common;
 
 use common::{ALT, CTRL, Desk, ENTER, ESC, SHIFT, V};
-use qallab_core::engine::{Action, Field, Hotkey, Options, PasteKeys};
+use qallap_core::engine::{Action, Field, Hotkey, Options, PasteKeys};
 
 /// An editor after these were copied, oldest first.
 fn copied(items: &[&str]) -> Desk {

@@ -37,7 +37,7 @@ pub enum Work {
     Lookup,
     /// Read the selection, then call [`Session::selection_answer`].
     ReadSelection,
-    /// Show that Qallab was paused or resumed.
+    /// Show that Qallap was paused or resumed.
     Paused(bool),
     /// Send a key that does nothing: a paste key was swallowed, and without it
     /// Windows would see Alt or Alt+Shift pressed alone.
@@ -256,7 +256,7 @@ impl Session {
         None
     }
 
-    /// Whether a key other than Qallab's own is about to reach the program
+    /// Whether a key other than Qallap's own is about to reach the program
     /// while it still believes the lifted keys are up.
     fn owes_press(&self, k: KeyInput, origin: Origin) -> bool {
         k.down

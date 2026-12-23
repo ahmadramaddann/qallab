@@ -1,4 +1,4 @@
-# قلّاب Qallab
+# قلّاب Qallap
 
 **يقلب الخطأ صح!** — fixes text typed in the wrong keyboard layout on Windows 10 and 11.
 
@@ -35,7 +35,7 @@
 
 ### التثبيت
 
-نزّل من صفحة الإصدارات ملف `qallab-…-setup.exe` (أو النسخة المحمولة `zip`). الإصدارات الأولى **غير موقّعة** فسيحذّرك ويندوز؛ تأكد من الملف بمقارنة بصمته مع `SHA256SUMS`.
+نزّل من صفحة الإصدارات ملف `qallap-…-setup.exe` (أو النسخة المحمولة `zip`). الإصدارات الأولى **غير موقّعة** فسيحذّرك ويندوز؛ تأكد من الملف بمقارنة بصمته مع `SHA256SUMS`.
 
 ### الاختصارات والإعدادات
 
@@ -57,7 +57,7 @@ d, date = {date}
 - **لا يعمل في حقول كلمات المرور** التي يعرّف ويندوز بها.
 - مفتوح المصدر برخصة MIT، صغير ليقرأه من شاء ويتحقق.
 
-للتحقق بنفسك: `llvm-readobj --coff-imports qallab.exe` ولن تجد `ws2_32` ولا `winhttp` ولا `wininet`.
+للتحقق بنفسك: `llvm-readobj --coff-imports qallap.exe` ولن تجد `ws2_32` ولا `winhttp` ولا `wininet`.
 
 ### حدود ينبغي أن تعرفها
 
@@ -80,9 +80,9 @@ d, date = {date}
 
 ## English
 
-Typed `lvpfh` when you meant مرحبا? Tap **Shift twice**. Qallab rewrites the word and switches the layout.
+Typed `lvpfh` when you meant مرحبا? Tap **Shift twice**. Qallap rewrites the word and switches the layout.
 
-| You do | Qallab does |
+| You do | Qallap does |
 |---|---|
 | Double Shift | Converts the last word and switches layout |
 | Double Shift again, at once | Puts it back |
@@ -100,19 +100,19 @@ Typed `lvpfh` when you meant مرحبا? Tap **Shift twice**. Qallab rewrites th
 ### Paste recent copies
 
 Keep Ctrl and Alt held and press V until you reach the one you want, then let go. The last
-20 pieces of text are kept **in memory only** and are gone when Qallab closes. Copies that a
+20 pieces of text are kept **in memory only** and are gone when Qallap closes. Copies that a
 password manager marks as secret, and copies made in a password field, are not kept. Clear
 the history from the tray menu, or turn it off with `paste-history-size = 0`. Word and Excel
 use Ctrl + Alt + V for Paste Special: change the key with `paste-cycle`.
 
 ### Install
 
-Get `qallab-…-setup.exe` (or the portable zip) from the releases page. Early releases are
+Get `qallap-…-setup.exe` (or the portable zip) from the releases page. Early releases are
 **unsigned**, so Windows will warn you; compare the file with `SHA256SUMS`.
 
 ### Shortcuts and settings
 
-Both are plain text files in `%APPDATA%\qallab`, opened from the tray menu. Saved changes
+Both are plain text files in `%APPDATA%\qallap`, opened from the tray menu. Saved changes
 apply at once. One shortcut per line, `name, alias = text`; `{date}` and `{time}` are filled
 in. Names work in either layout. Ideas: [`suggestions/common.txt`](suggestions/common.txt).
 
@@ -120,7 +120,7 @@ in. Names work in either layout. Ideas: [`suggestions/common.txt`](suggestions/c
 
 - **No network.** No networking library is imported (checked on every build), and the
   installer adds a firewall rule that blocks the program. Check it yourself with
-  `llvm-readobj --coff-imports qallab.exe`: no `ws2_32`, `winhttp` or `wininet`.
+  `llvm-readobj --coff-imports qallap.exe`: no `ws2_32`, `winhttp` or `wininet`.
 - **Nothing typed or copied is stored.** No files, no logs; the paste history is in memory.
 - **Password fields** that Windows reports are left alone.
 - **Small and open** (MIT), so it can be read and built by anyone.
@@ -128,7 +128,7 @@ in. Names work in either layout. Ideas: [`suggestions/common.txt`](suggestions/c
 ### Limits
 
 - Some programs do not say a field is secret, and terminal password prompts cannot be
-  detected: pause Qallab there.
+  detected: pause Qallap there.
 - It does not work inside windows run as administrator.
 - The portable version has no firewall rule.
 - Converting a selection may copy it for a moment and then restore your clipboard. With
@@ -144,7 +144,7 @@ in. Names work in either layout. Ideas: [`suggestions/common.txt`](suggestions/c
 - A copy with an emoji or a tab is pasted but not swapped out by the next press, because
   programs differ in how they delete it. Terminals and spreadsheets skip copies of several
   lines. Line breaks at the end of a copy are dropped.
-- Qallab does not recognise every terminal. In one it misses, each line break in a pasted
+- Qallap does not recognise every terminal. In one it misses, each line break in a pasted
   copy runs what is before it.
 - The paste keys type wherever the keyboard is, text box or not. Outside one, the letters
   may act as shortcuts, and pressing V again sends Backspaces.

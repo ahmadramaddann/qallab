@@ -9,12 +9,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 
-use qallab_core::engine::{Engine, Field, Layouts, Options};
-use qallab_core::gate::Verdict;
-use qallab_core::gesture::Trigger;
-use qallab_core::keys::{KeyInput, scan};
-use qallab_core::session::{Job, Origin, Session, Work};
-use qallab_core::shortcuts::{LocalTime, Shortcut};
+use qallap_core::engine::{Engine, Field, Layouts, Options};
+use qallap_core::gate::Verdict;
+use qallap_core::gesture::Trigger;
+use qallap_core::keys::{KeyInput, scan};
+use qallap_core::session::{Job, Origin, Session, Work};
+use qallap_core::shortcuts::{LocalTime, Shortcut};
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::SystemInformation::GetTickCount;

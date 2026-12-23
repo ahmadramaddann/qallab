@@ -1,7 +1,7 @@
 mod common;
 
 use common::{AR, Desk, US};
-use qallab_core::engine::{Action, Field};
+use qallap_core::engine::{Action, Field};
 
 const CTRL: u16 = 0x1D;
 const SHIFT: u16 = 0x2A;

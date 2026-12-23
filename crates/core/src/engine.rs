@@ -47,7 +47,7 @@ pub enum Field {
     /// Not yet known whether this is a password field.
     Pending,
     Password,
-    /// A program the user asked Qallab to leave alone.
+    /// A program the user asked Qallap to leave alone.
     Ignored,
     Terminal,
     /// A spreadsheet, where a line break typed into a cell leaves the cell.
@@ -235,7 +235,7 @@ pub struct Engine {
     word: Word,
     /// Keys that are down.
     held: HashSet<(u16, bool)>,
-    /// Keys Qallab kept for itself and that are still down.
+    /// Keys Qallap kept for itself and that are still down.
     taken: HashSet<(u16, bool)>,
     /// The last key given to [`Engine::key`] was one of those.
     consumed: bool,
@@ -341,7 +341,7 @@ impl Engine {
         }
     }
 
-    /// Whether the last key given to [`key`](Self::key) is Qallab's own, so
+    /// Whether the last key given to [`key`](Self::key) is Qallap's own, so
     /// that the program being typed in must not receive it.
     pub fn consumed(&self) -> bool {
         self.consumed
@@ -366,7 +366,7 @@ impl Engine {
     }
 
     /// Something was copied to the clipboard. It is kept only when the place in
-    /// use is one Qallab may type in; while that is not yet known, it waits.
+    /// use is one Qallap may type in; while that is not yet known, it waits.
     pub fn copied(&mut self, text: &str) {
         // What was pasted is no longer the newest copy's neighbour.
         self.paste = None;
@@ -393,7 +393,7 @@ impl Engine {
         self.clips.clear();
     }
 
-    /// Whether this press would be kept for Qallab, so that the program never
+    /// Whether this press would be kept for Qallap, so that the program never
     /// receives it. Changes nothing.
     pub fn would_take(&self, k: KeyInput) -> bool {
         let trigger = matches!(self.options.trigger, Trigger::Key(s) if s == k.scan)
@@ -611,7 +611,7 @@ impl Engine {
         .find_map(|(hotkey, paste)| self.matches(hotkey, k).then_some(paste))
     }
 
-    /// Whether the paste keys are Qallab's here. When not, the program gets them.
+    /// Whether the paste keys are Qallap's here. When not, the program gets them.
     fn may_paste(&self) -> bool {
         self.options.clips_max > 0 && !self.paused && self.may_type()
     }
@@ -695,7 +695,7 @@ impl Engine {
         })
     }
 
-    /// Whether a gesture made here is meant for Qallab.
+    /// Whether a gesture made here is meant for Qallap.
     fn wants(&self, gesture: Gesture) -> bool {
         !self.paused
             && match gesture {

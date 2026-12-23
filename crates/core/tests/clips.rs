@@ -1,4 +1,4 @@
-use qallab_core::clips::Clips;
+use qallap_core::clips::Clips;
 
 fn with(items: &[&str]) -> Clips {
     let mut clips = Clips::new(20);

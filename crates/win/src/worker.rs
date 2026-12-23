@@ -9,8 +9,8 @@ use std::sync::{Arc, Mutex};
 use std::thread::sleep;
 use std::time::Duration;
 
-use qallab_core::session::{Job, Work};
-use qallab_core::shortcuts::{LocalTime, parse_shortcuts};
+use qallap_core::session::{Job, Work};
+use qallap_core::shortcuts::{LocalTime, parse_shortcuts};
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use windows::Win32::System::SystemInformation::GetLocalTime;
 

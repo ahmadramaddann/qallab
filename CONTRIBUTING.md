@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you. Qallab sees every key typed on the computer it runs on, so it is kept
+Thank you. Qallap sees every key typed on the computer it runs on, so it is kept
 small and readable, and a few rules are firm.
 
 ## Firm rules

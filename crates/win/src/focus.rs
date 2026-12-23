@@ -13,8 +13,8 @@ pub use sys::classify;
 mod sys {
     use std::cell::OnceCell;
 
-    use qallab_core::engine::Field;
-    use qallab_core::field::field_for;
+    use qallap_core::engine::Field;
+    use qallap_core::field::field_for;
     use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
     use windows::Win32::UI::Accessibility::{CUIAutomation8, IUIAutomation, IUIAutomation2};
     use windows::core::Interface;

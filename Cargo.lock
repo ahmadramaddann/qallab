@@ -12,16 +12,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "qallab"
-version = "0.1.0"
+name = "qallap"
+version = "0.2.0"
 dependencies = [
- "qallab-core",
+ "qallap-core",
  "windows",
 ]
 
 [[package]]
-name = "qallab-core"
-version = "0.1.0"
+name = "qallap-core"
+version = "0.2.0"
 
 [[package]]
 name = "quote"

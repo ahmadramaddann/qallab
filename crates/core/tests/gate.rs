@@ -1,5 +1,5 @@
-use qallab_core::gate::{Gate, Verdict};
-use qallab_core::keys::KeyInput;
+use qallap_core::gate::{Gate, Verdict};
+use qallap_core::keys::KeyInput;
 
 const A: u16 = 0x1E;
 const B: u16 = 0x30;

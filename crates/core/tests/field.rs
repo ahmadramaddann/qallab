@@ -1,5 +1,5 @@
-use qallab_core::engine::Field;
-use qallab_core::field::field_for;
+use qallap_core::engine::Field;
+use qallap_core::field::field_for;
 
 fn ignore() -> Vec<String> {
     vec!["KeePass.exe".to_owned()]

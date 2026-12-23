@@ -71,7 +71,7 @@ Copy three lines first. Keep Ctrl+Alt held between presses.
 | Copies made from a right-click menu, a toolbar button and a web page "copy" button appear | | |
 | A copy from KeePassXC or Bitwarden never appears | | |
 | Arabic with tashkeel, cycled: nothing too much or too little is erased | | |
-| Lock and unlock: the history is still there; Win+V shows nothing new from Qallab | | |
+| Lock and unlock: the history is still there; Win+V shows nothing new from Qallap | | |
 | The clipboard holds the same item before and after a paste | | |
 | After a selection fix, the selection is not in the paste history | | |
 | Note any program where a second V appends instead of replacing (a focus event ends the round) | | |
@@ -101,7 +101,7 @@ Copy three lines first. Keep Ctrl+Alt held between presses.
 | Restart Explorer: the icon returns | | |
 | Edit settings, save: applies without restart; a bad line shows in the tooltip | | |
 | Start with Windows: starts after sign-in | | |
-| Install: firewall rule `Qallab block` exists. Uninstall: it is gone, your files stay | | |
+| Install: firewall rule `Qallap block` exists. Uninstall: it is gone, your files stay | | |
 
 ## Known points to watch
 

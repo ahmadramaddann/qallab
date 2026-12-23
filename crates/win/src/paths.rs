@@ -11,7 +11,7 @@ pub const SETTINGS_FILE: &str = "settings.ini";
 pub const MAX_FILE_BYTES: u64 = 1024 * 1024;
 
 pub const SHORTCUTS_EXAMPLE: &str = "\
-# Qallab shortcuts — اختصارات قلّاب
+# Qallap shortcuts — اختصارات قلّاب
 # One per line:   name, alias = text
 # Type =name then Space.   اكتب ‎=الاسم ثم مسافة
 # {date} is today's date and {time} is the time.
@@ -25,7 +25,7 @@ pub const SHORTCUTS_EXAMPLE: &str = "\
 ";
 
 pub const SETTINGS_EXAMPLE: &str = "\
-# Qallab settings — إعدادات قلّاب
+# Qallap settings — إعدادات قلّاب
 # Remove the # in front of a line to change it. Saved changes apply by themselves.
 #
 # The gesture: double-shift, double-ctrl, pause, scroll-lock, or f1 to f12.
@@ -50,10 +50,37 @@ pub const SETTINGS_EXAMPLE: &str = "\
 # language = auto
 ";
 
-/// `%APPDATA%\qallab`, if Windows says where that is.
-pub fn data_dir() -> Option<PathBuf> {
+/// The folder's name before 0.2.0.
+const OLD_FOLDER: &str = "qallab";
+
+fn app_data(folder: &str) -> Option<PathBuf> {
     let appdata = std::env::var_os("APPDATA").filter(|v| !v.is_empty())?;
-    Some(Path::new(&appdata).join("qallab"))
+    Some(Path::new(&appdata).join(folder))
+}
+
+/// `%APPDATA%\qallap`, if Windows says where that is.
+pub fn data_dir() -> Option<PathBuf> {
+    app_data("qallap")
+}
+
+/// Where 0.1.0 kept the files.
+pub fn old_data_dir() -> Option<PathBuf> {
+    app_data(OLD_FOLDER)
+}
+
+/// Copies the user's two files to the new folder, once. The old ones stay.
+pub fn migrate_data(old: &Path, new: &Path) -> io::Result<()> {
+    if new.exists() || !old.is_dir() {
+        return Ok(());
+    }
+    fs::create_dir_all(new)?;
+    for name in [SHORTCUTS_FILE, SETTINGS_FILE] {
+        match fs::copy(old.join(name), new.join(name)) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 /// Writes the commented examples where a file is missing. Never overwrites.
@@ -108,8 +135,8 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
 
-    use qallab_core::settings::{Settings, parse_settings};
-    use qallab_core::shortcuts::parse_shortcuts;
+    use qallap_core::settings::{Settings, parse_settings};
+    use qallap_core::shortcuts::parse_shortcuts;
 
     use super::*;
 
@@ -118,7 +145,7 @@ mod tests {
 
     impl Folder {
         fn new(name: &str) -> Self {
-            let path = std::env::temp_dir().join(format!("qallab-{name}-{}", std::process::id()));
+            let path = std::env::temp_dir().join(format!("qallap-{name}-{}", std::process::id()));
             let _ = fs::remove_dir_all(&path);
             fs::create_dir_all(&path).unwrap();
             Self(path)
@@ -134,7 +161,7 @@ mod tests {
     #[test]
     fn ensure_files_creates_what_is_missing_and_never_overwrites() {
         let folder = Folder::new("ensure");
-        let dir = folder.0.join("qallab");
+        let dir = folder.0.join("qallap");
         ensure_files_in(&dir).unwrap();
         assert!(dir.join(SETTINGS_FILE).exists());
         fs::write(dir.join(SHORTCUTS_FILE), "mine = kept").unwrap();
@@ -174,6 +201,33 @@ mod tests {
                 "{line}"
             );
         }
+    }
+
+    #[test]
+    fn old_files_are_copied_once_and_left_in_place() {
+        let folder = Folder::new("migrate");
+        let (old, new) = (folder.0.join("qallab"), folder.0.join("qallap"));
+        fs::create_dir_all(&old).unwrap();
+        fs::write(old.join(SHORTCUTS_FILE), "mine = kept").unwrap();
+        migrate_data(&old, &new).unwrap();
+        assert_eq!(
+            fs::read_to_string(new.join(SHORTCUTS_FILE)).unwrap(),
+            "mine = kept"
+        );
+        assert!(old.join(SHORTCUTS_FILE).exists());
+        fs::write(old.join(SHORTCUTS_FILE), "later = no").unwrap();
+        migrate_data(&old, &new).unwrap();
+        assert_eq!(
+            fs::read_to_string(new.join(SHORTCUTS_FILE)).unwrap(),
+            "mine = kept"
+        );
+    }
+
+    #[test]
+    fn nothing_to_migrate_creates_nothing() {
+        let folder = Folder::new("nothing");
+        migrate_data(&folder.0.join("qallab"), &folder.0.join("qallap")).unwrap();
+        assert!(!folder.0.join("qallap").exists());
     }
 
     #[test]

@@ -1,4 +1,4 @@
-# Qallab must never use a network. These crates would bring one in.
+# Qallap must never use a network. These crates would bring one in.
 [graph]
 targets = ["x86_64-pc-windows-msvc", "x86_64-pc-windows-gnu"]
 

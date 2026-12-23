@@ -1,8 +1,8 @@
 mod common;
 
 use common::{arabic101, shifted, stroke, us};
-use qallab_core::convert::{Direction, convert_strokes, convert_text, direction};
-use qallab_core::table::KeyOut;
+use qallap_core::convert::{Direction, convert_strokes, convert_text, direction};
+use qallap_core::table::KeyOut;
 
 #[test]
 fn words_convert_both_ways() {

@@ -1,8 +1,8 @@
 mod common;
 
 use common::{AR, Desk, US, layouts};
-use qallab_core::engine::{Action, Field, LayoutId, Options, Replacement};
-use qallab_core::gesture::Trigger;
+use qallap_core::engine::{Action, Field, LayoutId, Options, Replacement};
+use qallap_core::gesture::Trigger;
 
 const ENTER: u16 = 0x1C;
 const TAB: u16 = 0x0F;
@@ -187,7 +187,7 @@ fn no_layout_pair_does_nothing() {
 fn a_layout_outside_the_pair_does_nothing() {
     let mut d = Desk::new();
     d.engine.set_layout(LayoutId(0x040C));
-    let key = |down| qallab_core::keys::KeyInput {
+    let key = |down| qallap_core::keys::KeyInput {
         scan: E,
         down,
         ..Default::default()
@@ -195,7 +195,7 @@ fn a_layout_outside_the_pair_does_nothing() {
     assert_eq!(d.engine.key(key(true)), None);
     assert_eq!(d.engine.key(key(false)), None);
     for down in [true, false, true, false] {
-        let shift = qallab_core::keys::KeyInput {
+        let shift = qallap_core::keys::KeyInput {
             scan: SHIFT,
             down,
             ..Default::default()
@@ -230,7 +230,7 @@ fn a_single_key_trigger_does_not_forget_the_word() {
 #[test]
 fn release_all_unsticks_modifiers_after_a_lock() {
     let mut d = Desk::new();
-    d.engine.key(qallab_core::keys::KeyInput {
+    d.engine.key(qallap_core::keys::KeyInput {
         scan: 0x5B,
         extended: true,
         down: true,

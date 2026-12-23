@@ -8,8 +8,8 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
-use qallab_core::engine::LayoutId;
-use qallab_core::settings::{Settings, parse_settings};
+use qallap_core::engine::LayoutId;
+use qallap_core::settings::{Settings, parse_settings};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Globalization::GetUserDefaultUILanguage;
 use windows::Win32::Graphics::Gdi::{
@@ -56,7 +56,9 @@ const NIN_KEYSELECT: u32 = NIN_SELECT | 1;
 const RELOAD_MS: u32 = 2_000;
 
 const RUN_KEY: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
-const RUN_VALUE: PCWSTR = w!("Qallab");
+const RUN_VALUE: PCWSTR = w!("Qallap");
+/// The value 0.1.0 wrote.
+const OLD_RUN_VALUE: PCWSTR = w!("Qallab");
 
 struct Tray {
     hook: HookSender,
@@ -233,19 +235,23 @@ fn draw_icon(background: u32) -> windows::core::Result<HICON> {
     }
 }
 
-/// `"C:\...\qallab.exe"`, the value that starts us with Windows.
+/// `"C:\...\qallap.exe"`, the value that starts us with Windows.
 fn run_command() -> Option<String> {
     let exe = std::env::current_exe().ok()?;
     Some(format!("\"{}\"", exe.display()))
 }
 
 fn starts_with_windows() -> bool {
+    has_run_value(RUN_VALUE)
+}
+
+fn has_run_value(name: PCWSTR) -> bool {
     // SAFETY: only asks whether the value exists.
     unsafe {
         RegGetValueW(
             HKEY_CURRENT_USER,
             RUN_KEY,
-            RUN_VALUE,
+            name,
             RRF_RT_REG_SZ,
             None,
             None,
@@ -292,6 +298,15 @@ fn edit(file: &str) {
             PCWSTR::null(),
             SW_SHOWNORMAL,
         );
+    }
+}
+
+/// Keeps "Start with Windows" on across the rename.
+fn move_old_run_value() {
+    if has_run_value(OLD_RUN_VALUE) {
+        set_start_with_windows(true);
+        // SAFETY: constant strings.
+        let _ = unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN_KEY, OLD_RUN_VALUE) };
     }
 }
 
@@ -363,7 +378,7 @@ fn show_menu(window: HWND) {
                 MessageBoxW(
                     Some(window),
                     &HSTRING::from(strings::about(lang)),
-                    w!("Qallab"),
+                    w!("Qallap"),
                     style,
                 );
             }
@@ -445,14 +460,14 @@ pub fn run(
     let window = unsafe {
         let class = WNDCLASSW {
             lpfnWndProc: Some(window_proc),
-            lpszClassName: w!("QallabTray"),
+            lpszClassName: w!("QallapTray"),
             ..Default::default()
         };
         RegisterClassW(&class);
         CreateWindowExW(
             WINDOW_EX_STYLE(0),
             class.lpszClassName,
-            w!("Qallab"),
+            w!("Qallap"),
             WINDOW_STYLE(0),
             0,
             0,
@@ -485,6 +500,7 @@ pub fn run(
         // SAFETY: a constant string.
         taskbar_created: unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) },
     };
+    move_old_run_value();
     tray.reload(true);
     tray.add_icon();
     TRAY.with(|cell| *cell.borrow_mut() = Some(tray));

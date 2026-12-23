@@ -1,6 +1,6 @@
 [package]
-name = "qallab"
-description = "Qallab: fixes text typed in the wrong keyboard layout"
+name = "qallap"
+description = "Qallap: fixes text typed in the wrong keyboard layout"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,7 +11,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-qallab-core = { path = "../core" }
+qallap-core = { path = "../core" }
 
 # Microsoft's bindings. No networking feature may ever be listed here.
 [target.'cfg(windows)'.dependencies.windows]

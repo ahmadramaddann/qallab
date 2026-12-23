@@ -21,7 +21,7 @@ pub fn may_record(excluded: bool, viewer_ignore: bool, history_flag: Option<u32>
     !excluded && !viewer_ignore && history_flag != Some(0)
 }
 
-/// Odd while Qallab has the selection on the clipboard.
+/// Odd while Qallap has the selection on the clipboard.
 pub static OWN_USES: AtomicU64 = AtomicU64::new(0);
 
 /// Marks the clipboard as in use by us for as long as this lives.
@@ -105,7 +105,7 @@ mod sys {
     use std::thread::sleep;
     use std::time::Duration;
 
-    use qallab_core::clips::Clips;
+    use qallap_core::clips::Clips;
     use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL, HWND};
     use windows::Win32::System::DataExchange::{
         AddClipboardFormatListener, CloseClipboard, EmptyClipboard, EnumClipboardFormats,
@@ -396,7 +396,7 @@ mod tests {
     }
 
     #[test]
-    fn nothing_is_read_while_qallab_uses_the_clipboard() {
+    fn nothing_is_read_while_qallap_uses_the_clipboard() {
         let uses = AtomicU64::new(0);
         let text = || Some("x".to_owned());
         assert_eq!(read_between_uses(&uses, text), text());

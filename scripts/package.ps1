@@ -3,19 +3,19 @@
 $ErrorActionPreference = 'Stop'
 
 $version = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages |
-    Where-Object name -eq 'qallab' | Select-Object -ExpandProperty version
+    Where-Object name -eq 'qallap' | Select-Object -ExpandProperty version
 if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
     throw "tag $env:GITHUB_REF_NAME does not match version $version in Cargo.toml"
 }
 
 $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
 if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
-& $iscc "/DVersion=$version" installer\qallab.iss
+& $iscc "/DVersion=$version" installer\qallap.iss
 if ($LASTEXITCODE -ne 0) { throw 'the installer did not build' }
 
 New-Item -ItemType Directory -Force dist\portable | Out-Null
-Copy-Item target\release\qallab.exe, LICENSE, README.md, suggestions\common.txt dist\portable
-Compress-Archive -Force -Path dist\portable\* -DestinationPath "dist\qallab-$version-portable.zip"
+Copy-Item target\release\qallap.exe, LICENSE, README.md, suggestions\common.txt dist\portable
+Compress-Archive -Force -Path dist\portable\* -DestinationPath "dist\qallap-$version-portable.zip"
 
 Get-ChildItem dist -File | Where-Object Name -ne 'SHA256SUMS' | ForEach-Object {
     '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name

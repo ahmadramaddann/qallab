@@ -23,4 +23,4 @@ body:
       placeholder: Arabic (101) + US
   - type: input
     attributes:
-      label: Qallab version / إصدار قلّاب
+      label: Qallap version / إصدار قلّاب

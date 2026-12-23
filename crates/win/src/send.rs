@@ -1,7 +1,7 @@
 //! Working out which keystrokes to send, and sending them.
 
-use qallab_core::engine::Replacement;
-use qallab_core::keys::{KeyInput, scan};
+use qallap_core::engine::Replacement;
+use qallap_core::keys::{KeyInput, scan};
 
 pub const VK_BACK: u16 = 0x08;
 pub const VK_RETURN: u16 = 0x0D;
@@ -229,8 +229,8 @@ pub fn send(out: &[Out], tag: usize) {
 
 #[cfg(test)]
 mod tests {
-    use qallab_core::engine::Replacement;
-    use qallab_core::keys::KeyInput;
+    use qallap_core::engine::Replacement;
+    use qallap_core::keys::KeyInput;
 
     use super::*;
 

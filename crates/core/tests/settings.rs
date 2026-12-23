@@ -1,6 +1,6 @@
-use qallab_core::engine::{Hotkey, Options};
-use qallab_core::gesture::Trigger;
-use qallab_core::settings::{Language, Settings, parse_settings};
+use qallap_core::engine::{Hotkey, Options};
+use qallap_core::gesture::Trigger;
+use qallap_core::settings::{Language, Settings, parse_settings};
 
 #[test]
 fn empty_gives_defaults() {
@@ -14,7 +14,7 @@ fn empty_gives_defaults() {
 #[test]
 fn every_key_overrides() {
     let (settings, bad) = parse_settings(
-        "# Qallab settings\r\n\
+        "# Qallap settings\r\n\
          trigger = double-ctrl\r\n\
          double-tap-ms = 300\r\n\
          pause-hotkey = ctrl+alt+p\r\n\

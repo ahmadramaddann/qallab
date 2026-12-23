@@ -1,5 +1,5 @@
-use qallab_core::gesture::{Gesture, Gestures, Trigger};
-use qallab_core::keys::KeyInput;
+use qallap_core::gesture::{Gesture, Gestures, Trigger};
+use qallap_core::keys::KeyInput;
 
 const LSHIFT: u16 = 0x2A;
 const RSHIFT: u16 = 0x36;

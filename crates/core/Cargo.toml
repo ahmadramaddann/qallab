@@ -1,6 +1,6 @@
 [package]
-name = "qallab-core"
-description = "Every Qallab decision, with no operating system calls"
+name = "qallap-core"
+description = "Every Qallap decision, with no operating system calls"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

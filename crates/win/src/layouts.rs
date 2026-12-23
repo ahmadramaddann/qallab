@@ -1,6 +1,6 @@
 //! The keyboard layouts Windows has, what their keys type, and switching.
 
-use qallab_core::engine::LayoutId;
+use qallap_core::engine::LayoutId;
 
 /// The two layouts to convert between: the preferred two if both are
 /// installed, else the first two. A single layout is paired with itself.
@@ -26,9 +26,9 @@ pub use sys::{current, installed, pick_pair, switch_to};
 
 #[cfg(windows)]
 mod sys {
-    use qallab_core::engine::{LayoutId, Layouts};
-    use qallab_core::keys::{Stroke, TYPING_SCANS};
-    use qallab_core::table::KeyTable;
+    use qallap_core::engine::{LayoutId, Layouts};
+    use qallap_core::keys::{Stroke, TYPING_SCANS};
+    use qallap_core::table::KeyTable;
     use windows::Win32::Foundation::{LPARAM, WPARAM};
     use windows::Win32::UI::Input::Ime::ImmGetDefaultIMEWnd;
     use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -184,7 +184,7 @@ mod sys {
 
 #[cfg(test)]
 mod tests {
-    use qallab_core::engine::LayoutId;
+    use qallap_core::engine::LayoutId;
 
     use super::*;
 
@@ -214,8 +214,8 @@ mod tests {
     /// The hand-written test tables must match what Windows really does.
     #[cfg(windows)]
     mod real {
-        use qallab_core::engine::LayoutId;
-        use qallab_core::table::KeyOut;
+        use qallap_core::engine::LayoutId;
+        use qallap_core::table::KeyOut;
         use windows::Win32::UI::Input::KeyboardAndMouse::{KLF_NOTELLSHELL, LoadKeyboardLayoutW};
         use windows::core::HSTRING;
 
