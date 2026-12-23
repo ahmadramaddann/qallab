@@ -9,6 +9,8 @@ use std::sync::{Arc, Mutex};
 use std::thread::sleep;
 use std::time::Duration;
 
+use qallap_core::engine::Replacement;
+use qallap_core::keys::KeyInput;
 use qallap_core::session::{Job, Work};
 use qallap_core::shortcuts::{LocalTime, parse_shortcuts};
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
@@ -35,6 +37,8 @@ pub enum WorkerJob {
     },
     ReadSelection {
         ticket: u64,
+        /// The window that had the keyboard when the selection was asked for.
+        window: isize,
     },
 }
 
@@ -43,48 +47,26 @@ pub fn typist(jobs: Receiver<TypistJob>, hook: HookSender, live: Arc<AtomicU64>)
         let ticket = job.ticket;
         match job.work {
             Work::Replace(replacement) => {
-                // A click, a change of window or the time limit moves `live`
-                // on: typing now would erase the wrong text.
-                let in_time = live.load(Ordering::SeqCst) == ticket
-                    && util::now_ms() <= job.deadline_ms
-                    && util::foreground() == window;
-                if !in_time {
-                    hook.send(ToHook::Abandon { ticket });
-                    continue;
-                }
-                send::replace(&replacement);
-                if let Some(layout) = replacement.layout {
-                    layouts::switch_to(layout);
-                    // Held keys must arrive after the switch.
-                    for _ in 0..20 {
-                        if layouts::current() == Some(layout) {
-                            break;
-                        }
-                        sleep(Duration::from_millis(10));
-                    }
-                }
-                hook.send(ToHook::Done { ticket });
+                type_out(
+                    &[],
+                    &replacement,
+                    ticket,
+                    job.deadline_ms,
+                    window,
+                    &hook,
+                    &live,
+                );
             }
             Work::Paste { replacement, lift } => {
-                // Asked before each piece, so that a click or a change of
-                // window stops a long item part-way.
-                let still_wanted = || {
-                    live.load(Ordering::SeqCst) == ticket
-                        && util::now_ms() <= job.deadline_ms
-                        && util::foreground() == window
-                };
-                let typed = send::plan_paste(&lift, &replacement).iter().all(|piece| {
-                    let wanted = still_wanted();
-                    if wanted {
-                        send::send(piece, send::TAG_OWN);
-                    }
-                    wanted
-                });
-                hook.send(if typed {
-                    ToHook::Done { ticket }
-                } else {
-                    ToHook::Abandon { ticket }
-                });
+                type_out(
+                    &lift,
+                    &replacement,
+                    ticket,
+                    job.deadline_ms,
+                    window,
+                    &hook,
+                    &live,
+                );
             }
             // Held keys are sent even when out of date: they must not be lost.
             Work::Replay(keys) => {
@@ -97,7 +79,53 @@ pub fn typist(jobs: Receiver<TypistJob>, hook: HookSender, live: Arc<AtomicU64>)
     }
 }
 
-pub fn worker(jobs: Receiver<WorkerJob>, hook: HookSender, ignore: Arc<Mutex<Vec<String>>>) {
+/// Types a replacement in pieces, after letting go of `lift`.
+fn type_out(
+    lift: &[KeyInput],
+    replacement: &Replacement,
+    ticket: u64,
+    deadline_ms: u64,
+    window: isize,
+    hook: &HookSender,
+    live: &AtomicU64,
+) {
+    // Asked before each piece: a click, a change of window or the time limit
+    // moves `live` on, and typing further would erase or fill the wrong text.
+    let still_wanted = || {
+        live.load(Ordering::SeqCst) == ticket
+            && util::now_ms() <= deadline_ms
+            && util::foreground() == window
+    };
+    let typed = send::plan_paste(lift, replacement).iter().all(|piece| {
+        let wanted = still_wanted();
+        if wanted {
+            send::send(piece, send::TAG_OWN);
+        }
+        wanted
+    });
+    if !typed {
+        hook.send(ToHook::Abandon { ticket });
+        return;
+    }
+    if let Some(layout) = replacement.layout {
+        layouts::switch_to(layout);
+        // Held keys must arrive after the switch.
+        for _ in 0..20 {
+            if layouts::current() == Some(layout) {
+                break;
+            }
+            sleep(Duration::from_millis(10));
+        }
+    }
+    hook.send(ToHook::Done { ticket });
+}
+
+pub fn worker(
+    jobs: Receiver<WorkerJob>,
+    hook: HookSender,
+    ignore: Arc<Mutex<Vec<String>>>,
+    live: Arc<AtomicU64>,
+) {
     // SAFETY: called once on this thread. If it fails, accessibility calls
     // fail later and are treated as "unknown".
     let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
@@ -122,7 +150,15 @@ pub fn worker(jobs: Receiver<WorkerJob>, hook: HookSender, ignore: Arc<Mutex<Vec
             } => {
                 sleep(Duration::from_millis(delay_ms));
                 let ignore = ignore.lock().map(|list| list.clone()).unwrap_or_default();
-                let field = focus::classify(window, &ignore);
+                let mut attempts = 0;
+                let field = loop {
+                    let (field, password) = focus::classify(window, &ignore);
+                    let Some(ms) = focus::retry_after(password, attempts) else {
+                        break field;
+                    };
+                    attempts += 1;
+                    sleep(Duration::from_millis(ms));
+                };
                 hook.send(ToHook::Classified { seq, field });
             }
             WorkerJob::Lookup { ticket } => {
@@ -137,8 +173,10 @@ pub fn worker(jobs: Receiver<WorkerJob>, hook: HookSender, ignore: Arc<Mutex<Vec
                     now: local_time(),
                 });
             }
-            WorkerJob::ReadSelection { ticket } => {
-                let text = selection::read_selection().unwrap_or_default();
+            WorkerJob::ReadSelection { ticket, window } => {
+                let still_wanted =
+                    || live.load(Ordering::SeqCst) == ticket && util::foreground() == window;
+                let text = selection::read_selection(still_wanted).unwrap_or_default();
                 hook.send(ToHook::Selection { ticket, text });
             }
         }

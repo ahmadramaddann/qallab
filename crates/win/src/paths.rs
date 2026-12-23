@@ -4,6 +4,8 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
+use qallap_core::settings::{Settings, parse_settings};
+
 use crate::strings::Lang;
 
 pub const SHORTCUTS_FILE: &str = "shortcuts.txt";
@@ -176,6 +178,26 @@ fn replace_old_example(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// The settings to use for the file's text, as [`load_text`] gives it, and the
+/// numbers of the lines not understood. For an unreadable file there are no
+/// numbers: what is in force stays, or at the start the defaults with no copies
+/// kept, so that a choice we cannot read is not undone.
+pub fn settings_from(
+    text: Option<&str>,
+    in_force: Option<&Settings>,
+) -> (Settings, Option<Vec<usize>>) {
+    if let Some(text) = text {
+        let (settings, bad) = parse_settings(text);
+        return (settings, Some(bad));
+    }
+    let settings = in_force.cloned().unwrap_or_else(|| {
+        let mut settings = Settings::default();
+        settings.options.clips_max = 0;
+        settings
+    });
+    (settings, None)
+}
+
 /// Why the shortcuts file was not saved.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SaveError {
@@ -186,9 +208,9 @@ pub enum SaveError {
     Io,
 }
 
-/// The shortcuts file's text: empty if there is none, `None` if it is there
+/// The text of one of the two files: empty if there is none, `None` if it is there
 /// but cannot be read.
-pub fn load_shortcuts(path: &Path) -> Option<String> {
+pub fn load_text(path: &Path) -> Option<String> {
     match fs::metadata(path) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Some(String::new()),
         _ => read_limited(path),
@@ -198,7 +220,7 @@ pub fn load_shortcuts(path: &Path) -> Option<String> {
 /// Saves `new` if the file still says `loaded`. The file is replaced in one
 /// step, so it is never left half written.
 pub fn save_shortcuts(path: &Path, loaded: &str, new: &str) -> Result<(), SaveError> {
-    match load_shortcuts(path) {
+    match load_text(path) {
         None => return Err(SaveError::Unreadable),
         Some(current) if current != loaded => return Err(SaveError::Changed),
         Some(_) => {}
@@ -246,7 +268,7 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
 
-    use qallap_core::settings::{Language, Settings, parse_settings};
+    use qallap_core::settings::Language;
     use qallap_core::shortcuts::parse_shortcuts;
 
     use super::*;
@@ -333,7 +355,7 @@ mod tests {
         let folder = Folder::new("unreadable");
         let path = folder.0.join(SHORTCUTS_FILE);
         fs::write(&path, [0xC3, 0x28]).unwrap();
-        assert_eq!(load_shortcuts(&path), None);
+        assert_eq!(load_text(&path), None);
         assert_eq!(
             save_shortcuts(&path, "", "a = 1"),
             Err(SaveError::Unreadable)
@@ -346,7 +368,7 @@ mod tests {
         let folder = Folder::new("save");
         let path = folder.0.join(SHORTCUTS_FILE);
         // A missing file reads as empty and may be created.
-        assert_eq!(load_shortcuts(&path).as_deref(), Some(""));
+        assert_eq!(load_text(&path).as_deref(), Some(""));
         save_shortcuts(&path, "", "a = 1\n").unwrap();
         save_shortcuts(&path, "a = 1\n", "a = 2\n").unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), "a = 2\n");
@@ -381,6 +403,32 @@ mod tests {
                 "{line}"
             );
         }
+    }
+
+    #[test]
+    fn a_settings_file_that_cannot_be_read_keeps_what_is_in_force() {
+        let (mine, _) = parse_settings("ignore = keepass.exe");
+        assert_eq!(settings_from(None, Some(&mine)), (mine, None));
+    }
+
+    /// Nothing is known of what the person chose, so nothing is kept of what
+    /// they copy.
+    #[test]
+    fn an_unreadable_file_at_the_start_keeps_no_copies() {
+        let (settings, bad) = settings_from(None, None);
+        assert_eq!(settings.options.clips_max, 0);
+        assert_eq!(bad, None);
+    }
+
+    /// A missing file reads as empty, and gives the defaults again.
+    #[test]
+    fn a_file_that_can_be_read_replaces_what_is_in_force() {
+        let (mine, _) = parse_settings("ignore = keepass.exe");
+        assert_eq!(
+            settings_from(Some(""), Some(&mine)),
+            (Settings::default(), Some(Vec::new()))
+        );
+        assert_eq!(settings_from(Some("x"), None).1, Some(vec![1]));
     }
 
     #[test]

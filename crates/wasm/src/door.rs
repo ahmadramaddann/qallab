@@ -180,10 +180,10 @@ impl Door {
 
     pub fn done(&mut self, id: u32, ms: f64) {
         self.out.clear();
-        if id == self.live() {
-            let job = self.session.done(self.session.live(), ms as u64);
-            self.answer(job, ms);
-        }
+        // Held keys that were sent on count as sent even after an interruption,
+        // so the session decides, by the job's own ticket.
+        let job = self.session.done(u64::from(id), ms as u64);
+        self.answer(job, ms);
     }
 
     pub fn abandon(&mut self, id: u32, ms: f64) {
@@ -508,5 +508,24 @@ mod tests {
         d.fix();
         d.door.tick(d.ms);
         assert_eq!(d.seen(), None);
+    }
+
+    /// Passes today. It fails if `core` waits for the end of a replay while
+    /// `done` here still drops the ticket of a replay that was interrupted.
+    #[test]
+    fn the_keyboard_is_free_once_an_interrupted_replay_ends() {
+        let mut d = Desk::new();
+        d.fix();
+        d.key(30, true, 0, US);
+        d.door.interrupt(d.ms);
+        let Some(Seen::Replay { ticket, keys }) = d.seen() else {
+            panic!("nothing replayed");
+        };
+        d.door.interrupt(d.ms);
+        for (code, down) in keys {
+            d.key(code, down, 1, US);
+        }
+        d.door.done(ticket, d.ms);
+        assert!(!d.door.busy());
     }
 }

@@ -25,7 +25,8 @@ pub struct Settings {
 }
 
 /// Reads a settings file. Returns the settings and the numbers (from 1) of the
-/// lines that could not be understood; those lines change nothing.
+/// lines that could not be understood; those lines change nothing, except that
+/// the good names of an `ignore` line still count.
 pub fn parse_settings(src: &str) -> (Settings, Vec<usize>) {
     let mut settings = Settings::default();
     let mut bad = Vec::new();
@@ -62,13 +63,7 @@ fn apply(settings: &mut Settings, line: &str) -> Option<()> {
                 .filter(|&size| size <= Clips::MAX_ITEMS)?;
         }
         "layouts" => settings.layouts = Some(layouts(value)?),
-        "ignore" => settings.ignore.extend(
-            value
-                .split(',')
-                .map(str::trim)
-                .filter(|name| !name.is_empty())
-                .map(str::to_owned),
-        ),
+        "ignore" => return ignore(&mut settings.ignore, value),
         "language" => {
             settings.language = match lower.as_str() {
                 "auto" => Language::Auto,
@@ -80,6 +75,24 @@ fn apply(settings: &mut Settings, line: &str) -> Option<()> {
         _ => return None,
     }
     Some(())
+}
+
+/// Adds the program names, forgiving an Arabic comma, quotes and folders.
+/// `None` if a name has no extension, as it would match no program.
+fn ignore(list: &mut Vec<String>, value: &str) -> Option<()> {
+    let mut understood = Some(());
+    for entry in value.split([',', '،']) {
+        let path = entry.trim().trim_matches(['"', '\'']);
+        let name = path.rsplit(['\\', '/']).next().unwrap_or_default().trim();
+        match name.rsplit_once('.') {
+            Some((stem, extension)) if !stem.is_empty() && !extension.is_empty() => {
+                list.push(name.to_owned());
+            }
+            _ if path.is_empty() => {}
+            _ => understood = None,
+        }
+    }
+    understood
 }
 
 fn trigger(value: &str) -> Option<Trigger> {

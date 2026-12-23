@@ -419,8 +419,15 @@ pub fn shown(item: Item, history: bool) -> bool {
     history || item != Item::ClearHistory
 }
 
-/// The text under the tray icon. `bad_lines` are settings lines not understood.
-pub fn tooltip(lang: Lang, conversion_on: bool, paused: bool, bad_lines: &[usize]) -> String {
+/// The text under the tray icon. `bad_lines` are settings lines not understood;
+/// `unreadable` is the settings file as a whole.
+pub fn tooltip(
+    lang: Lang,
+    conversion_on: bool,
+    paused: bool,
+    bad_lines: &[usize],
+    unreadable: bool,
+) -> String {
     let arabic = lang == Lang::Arabic;
     let mut text = NAME.to_owned();
     if paused {
@@ -437,7 +444,13 @@ pub fn tooltip(lang: Lang, conversion_on: bool, paused: bool, bad_lines: &[usize
             "\nConversion off: two layouts needed"
         });
     }
-    if !bad_lines.is_empty() {
+    if unreadable {
+        text.push_str(if arabic {
+            "\nsettings.ini: تعذّرت قراءته"
+        } else {
+            "\nsettings.ini cannot be read"
+        });
+    } else if !bad_lines.is_empty() {
         let shown: Vec<String> = bad_lines.iter().take(3).map(usize::to_string).collect();
         let more = if bad_lines.len() > 3 { ", …" } else { "" };
         text.push_str(if arabic {
@@ -608,17 +621,21 @@ mod tests {
     #[test]
     fn the_tooltip_says_what_is_wrong_and_fits() {
         for lang in [Lang::Arabic, Lang::English] {
-            let plain = tooltip(lang, true, false, &[]);
+            let plain = tooltip(lang, true, false, &[], false);
             assert_eq!(plain, "قلّاب Qallap — يقلب الخطأ صح!");
             let off = tooltip(
                 lang,
                 false,
                 true,
                 &[3, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25],
+                false,
             );
             assert!(off.len() > plain.len());
             // The notification area keeps 127 UTF-16 units.
             assert!(off.encode_utf16().count() <= 127, "{off}");
+            let unread = tooltip(lang, false, true, &[], true);
+            assert!(unread.contains("settings.ini"), "{unread}");
+            assert!(unread.encode_utf16().count() <= 127, "{unread}");
         }
     }
 

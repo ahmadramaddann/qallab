@@ -61,6 +61,11 @@ pub struct Session {
     /// The job was given up and the held keys are being sent on.
     releasing: bool,
     query: Option<Query>,
+    /// The ticket of held keys that are on their way back. The gate stays
+    /// closed until they are in, or newer keys would pass them.
+    replaying: Option<u64>,
+    /// A replacement, lookup or selection has not answered yet.
+    working: bool,
 }
 
 impl Session {
@@ -68,8 +73,12 @@ impl Session {
     /// still time to send them on ahead of newer ones.
     pub const GIVE_UP_MS: u64 = 350;
 
-    /// The extra time a paste gets for each character erased or typed.
-    const PASTE_MS_PER_CHAR: u64 = 3;
+    /// The extra time a paste, or a long replacement, gets for each character
+    /// erased or typed.
+    const MS_PER_CHAR: u64 = 3;
+
+    /// A replacement of more characters than this gets that extra time.
+    const SHORT_CHARS: usize = 100;
 
     pub fn new(engine: Engine) -> Self {
         Self {
@@ -79,6 +88,8 @@ impl Session {
             busy: false,
             releasing: false,
             query: None,
+            replaying: None,
+            working: false,
         }
     }
 
@@ -189,6 +200,13 @@ impl Session {
 
     /// The job with this ticket is finished.
     pub fn done(&mut self, ticket: u64, now_ms: u64) -> Option<Job> {
+        // Its own ticket counts even after an interruption: the keys were sent.
+        if self.replaying == Some(ticket) {
+            self.replaying = None;
+            self.gate.all_returned();
+            // A job that one of those keys started sends the rest when done.
+            return (!self.working).then(|| self.finish(now_ms)).flatten();
+        }
         if !self.current(ticket) {
             return None;
         }
@@ -277,10 +295,14 @@ impl Session {
         let work = match action {
             // Nothing is replaced, so nothing needs holding.
             Action::Paused(paused) => return self.job(now_ms, Work::Paused(paused)),
-            Action::Replace(replacement) => Work::Replace(replacement),
+            Action::Replace(replacement) => {
+                if characters(&replacement) > Self::SHORT_CHARS {
+                    limit_ms = Some(Self::long_limit_ms(&replacement));
+                }
+                Work::Replace(replacement)
+            }
             Action::Paste(replacement) => {
-                let characters = replacement.erase + replacement.text.chars().count();
-                limit_ms = Some(Gate::LIMIT_MS + Self::PASTE_MS_PER_CHAR * characters as u64);
+                limit_ms = Some(Self::long_limit_ms(&replacement));
                 Work::Paste {
                     replacement,
                     lift: self.gate.lift(),
@@ -294,6 +316,7 @@ impl Session {
         };
         self.ticket += 1;
         self.busy = true;
+        self.working = true;
         self.releasing = false;
         match limit_ms {
             // Keys pressed meanwhile wait for the whole item.
@@ -303,14 +326,23 @@ impl Session {
         self.job(now_ms, work)
     }
 
+    fn long_limit_ms(replacement: &Replacement) -> u64 {
+        Gate::LIMIT_MS + Self::MS_PER_CHAR * characters(replacement) as u64
+    }
+
     /// Sends on the held keys, or opens the gate if there are none.
     fn finish(&mut self, now_ms: u64) -> Option<Job> {
+        self.working = false;
+        if self.replaying.is_some() {
+            return None; // [`done`](Self::done) comes back here.
+        }
         let held = self.gate.drain();
         if held.is_empty() {
             self.gate.open();
             self.busy = false;
             return None;
         }
+        self.replaying = Some(self.ticket);
         Some(self.job(now_ms, Work::Replay(held)))
     }
 
@@ -319,6 +351,8 @@ impl Session {
         let held = self.gate.drain();
         self.gate.open();
         self.busy = false;
+        self.working = false;
+        self.replaying = None;
         self.cancel();
         held
     }
@@ -337,4 +371,9 @@ impl Session {
             work,
         }
     }
+}
+
+/// How many keys it takes to erase the old text and type the new.
+fn characters(replacement: &Replacement) -> usize {
+    replacement.erase + replacement.text.chars().count()
 }

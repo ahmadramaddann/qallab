@@ -45,14 +45,17 @@ changed it.
 2. The second Shift release completes the gesture. The gate closes and a
    `Replace` job goes to the typist. Keys typed from now are held.
 3. The typist checks the job is still wanted (same ticket, same window, in time),
-   sends Backspaces and the new text in one batch, and switches layout.
+   sends Backspaces and the new text in pieces of 100 characters (a word is one
+   piece), and switches layout.
 4. It reports done. Held keys are sent on, through the hook again, so the engine
    sees them. When none are left the gate opens.
 
-For a fix or a shortcut the gate never holds longer than 500 ms. If keys are still held after 350 ms the
-job is given up and they are sent on while the gate is still closed, so newer
-keys queue behind them. A click or change of window cancels the job and releases
-the keys.
+For a fix or a shortcut of up to 100 characters the gate never holds longer
+than 500 ms. A longer text gets 3 ms more for each character, and a click or a
+change of window stops it between two pieces. If keys are still held 150 ms
+before the limit, the job is given up and they are sent on while the gate is
+still closed, so newer keys queue behind them. A click or change of window
+cancels the job and releases the keys.
 
 ## One paste
 

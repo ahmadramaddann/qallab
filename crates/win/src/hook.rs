@@ -20,8 +20,7 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, GetKeyState, GetLastInputInfo, LASTINPUTINFO, VK_CANCEL, VK_CAPITAL,
-    VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
+    GetKeyState, GetLastInputInfo, LASTINPUTINFO, VK_CANCEL, VK_CAPITAL,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, DispatchMessageW, EVENT_OBJECT_FOCUS, EVENT_SYSTEM_DESKTOPSWITCH,
@@ -248,7 +247,7 @@ impl State {
                 self.session.forget_lifted();
             }
             // Keys lifted for a paste read as up although they are held.
-            if !self.session.has_lifted() && no_modifier_down() {
+            if !self.session.has_lifted() && util::no_modifier_down() {
                 self.session.release_all();
             }
         }
@@ -342,7 +341,9 @@ impl State {
                 }
                 Work::ReadSelection => {
                     let ticket = job.ticket;
-                    let _ = self.links.worker.send(WorkerJob::ReadSelection { ticket });
+                    let window = util::foreground();
+                    let job = WorkerJob::ReadSelection { ticket, window };
+                    let _ = self.links.worker.send(job);
                 }
             }
         }
@@ -399,13 +400,6 @@ fn caps_lock() -> bool {
         let _ = GetKeyState(0);
         GetKeyState(i32::from(VK_CAPITAL.0)) & 1 != 0
     }
-}
-
-fn no_modifier_down() -> bool {
-    [VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN]
-        .iter()
-        // SAFETY: no pointers.
-        .all(|key| unsafe { GetAsyncKeyState(i32::from(key.0)) } >= 0)
 }
 
 /// Watches the keyboard until told to quit. The message queue of this thread
