@@ -22,6 +22,15 @@ pub enum Tab {
     HowTo,
 }
 
+/// Whether what is in the name box still names the shortcut with these names,
+/// so that Enter may save over it.
+pub fn keeps_a_name(names: &[String], typed: &str) -> bool {
+    typed
+        .split([',', '،'])
+        .map(str::trim)
+        .any(|typed| names.iter().any(|name| name == typed))
+}
+
 /// A size given for a 96 dpi screen, on a screen of `dpi`.
 pub fn scale(size: i32, dpi: u32) -> i32 {
     (size * dpi as i32 + 48) / 96
@@ -63,5 +72,16 @@ mod tests {
                 ("=سلام".to_owned(), "أهلًا".to_owned()),
             ]
         );
+    }
+
+    #[test]
+    fn enter_saves_over_a_row_only_while_it_keeps_one_of_its_names() {
+        let names = ["d".to_owned(), "date".to_owned()];
+        assert!(keeps_a_name(&names, "d, date"));
+        assert!(keeps_a_name(&names, " date "));
+        assert!(keeps_a_name(&names, "x، d"));
+        // A new name typed while the row is still selected is a new shortcut.
+        assert!(!keeps_a_name(&names, "ج"));
+        assert!(!keeps_a_name(&names, ""));
     }
 }

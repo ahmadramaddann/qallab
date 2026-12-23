@@ -19,21 +19,21 @@ use windows::Win32::UI::Controls::{
     TCIF_TEXT, TCITEMW, TCM_GETCURSEL, TCM_INSERTITEMW, TCM_SETCURSEL, TCN_SELCHANGE,
 };
 use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow};
-use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, SetFocus};
+use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, GetFocus, SetFocus};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, ES_AUTOHSCROLL, ES_AUTOVSCROLL, ES_MULTILINE,
-    ES_WANTRETURN, GetClientRect, GetDlgItem, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
-    HMENU, IDC_ARROW, IDCANCEL, IDNO, IDOK, IDYES, IsDialogMessageW, LoadCursorW, MB_DEFBUTTON2,
-    MB_ICONQUESTION, MB_RIGHT, MB_RTLREADING, MB_YESNO, MSG, MessageBoxW, RegisterClassW, SW_HIDE,
-    SW_SHOW, SW_SHOWNORMAL, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SendMessageW,
-    SetForegroundWindow, SetWindowPos, SetWindowTextW, ShowWindow, WINDOW_EX_STYLE, WINDOW_STYLE,
-    WM_CLOSE, WM_COMMAND, WM_DESTROY, WM_DPICHANGED, WM_NOTIFY, WM_SETFONT, WM_SIZE, WNDCLASSW,
-    WS_BORDER, WS_CHILD, WS_EX_CLIENTEDGE, WS_EX_LAYOUTRTL, WS_OVERLAPPEDWINDOW, WS_TABSTOP,
-    WS_VISIBLE, WS_VSCROLL,
+    ES_WANTRETURN, GetClientRect, GetDlgItem, GetNextDlgTabItem, GetWindowRect,
+    GetWindowTextLengthW, GetWindowTextW, HMENU, IDC_ARROW, IDCANCEL, IDNO, IDOK, IDYES,
+    IsDialogMessageW, LoadCursorW, MB_DEFBUTTON2, MB_ICONQUESTION, MB_RIGHT, MB_RTLREADING,
+    MB_YESNO, MSG, MessageBoxW, RegisterClassW, SW_HIDE, SW_SHOW, SW_SHOWNORMAL, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOZORDER, SendMessageW, SetForegroundWindow, SetWindowPos, SetWindowTextW,
+    ShowWindow, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE, WM_COMMAND, WM_DESTROY, WM_DPICHANGED,
+    WM_NEXTDLGCTL, WM_NOTIFY, WM_SETFONT, WM_SIZE, WNDCLASSW, WS_BORDER, WS_CHILD,
+    WS_EX_CLIENTEDGE, WS_EX_LAYOUTRTL, WS_OVERLAPPEDWINDOW, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
 };
 use windows::core::{HSTRING, PCWSTR, PWSTR, w};
 
-use super::{Tab, rows, scale};
+use super::{Tab, keeps_a_name, rows, scale};
 use crate::strings::{self, Lang, Text};
 use crate::worker::local_time;
 use crate::{paths, util};
@@ -610,14 +610,15 @@ fn command(window: HWND, id: i32) {
         // Enter in the name or text box.
         id if id == IDOK.0 => {
             // SAFETY: no arguments.
-            let focus = unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetFocus() };
+            let focus = unsafe { GetFocus() };
             if [ID_NAME, ID_OUTPUT]
                 .into_iter()
                 .any(|id| item(window, id) == Some(focus))
             {
+                let typed = get_text(window, ID_NAME);
                 let what = match selected(window) {
-                    Some(_) => Change::Save,
-                    None => Change::Add,
+                    Some(entry) if keeps_a_name(&entry.names, &typed) => Change::Save,
+                    _ => Change::Add,
                 };
                 change(window, what);
             }
@@ -779,6 +780,16 @@ unsafe extern "system" fn window_proc(
 ) -> LRESULT {
     match message {
         WM_SIZE => arrange(window),
+        // The many-line box keeps Tab to itself and asks its parent to move
+        // on; only a real dialog would do that for us.
+        WM_NEXTDLGCTL => {
+            // SAFETY: the window and its controls are ours.
+            unsafe {
+                if let Ok(next) = GetNextDlgTabItem(window, Some(GetFocus()), wparam.0 != 0) {
+                    let _ = SetFocus(Some(next));
+                }
+            }
+        }
         // Moved to a screen with another scale: Windows says where to go.
         WM_DPICHANGED => {
             // SAFETY: for this message lparam points to a RECT.

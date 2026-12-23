@@ -109,7 +109,8 @@ Copy three lines first. Keep Ctrl+Alt held between presses.
 |---|---|---|
 | In the try box: `lvpfh` + double Shift, `=d `, undo; no stall | | |
 | Both languages at 100% and 150% scaling: nothing cut off; Arabic reads right to left | | |
-| Keyboard only: Tab reaches everything, Enter saves, Esc closes | | |
+| Keyboard only: Tab reaches everything, also out of the try box; Esc closes | | |
+| Select a row, type a new name and text, press Enter: a new row, the old one unchanged | | |
 | Add, change, delete; a comment in the file survives; a change made in Notepad shows | | |
 | The icon shows ق / Q in Notepad, Word, Edge and Windows Terminal | | |
 | First start shows "How to use" once; left click opens, right click gives the menu | | |
