@@ -238,6 +238,7 @@ mod tests {
         Replacement {
             erase,
             text: text.to_owned(),
+            was: String::new(),
             layout: None,
         }
     }

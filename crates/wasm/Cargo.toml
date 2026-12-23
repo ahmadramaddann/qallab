@@ -1,0 +1,17 @@
+[package]
+name = "qallap-wasm"
+description = "Qallap's decisions as WebAssembly, for the GNOME extension"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+qallap-core = { path = "../core" }

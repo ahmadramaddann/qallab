@@ -59,6 +59,9 @@ pub enum Field {
 pub struct Replacement {
     pub erase: usize,
     pub text: String,
+    /// What should be on screen just before the cursor, for programs that can
+    /// be asked. Empty when that is not known.
+    pub was: String,
     /// The layout to switch to afterwards.
     pub layout: Option<LayoutId>,
 }
@@ -438,6 +441,7 @@ impl Engine {
         Some(Action::Replace(Replacement {
             erase: query.erase,
             text,
+            was: String::new(),
             layout: None,
         }))
     }
@@ -471,6 +475,7 @@ impl Engine {
         Some(Action::Replace(Replacement {
             erase: 0,
             text: converted,
+            was: String::new(),
             layout: Some(to),
         }))
     }
@@ -668,6 +673,7 @@ impl Engine {
         Some(Action::Paste(Replacement {
             erase,
             text,
+            was: String::new(),
             layout: None,
         }))
     }
@@ -690,6 +696,7 @@ impl Engine {
             Action::Paste(Replacement {
                 erase: total,
                 text: String::new(),
+                was: String::new(),
                 layout: None,
             })
         })
@@ -786,6 +793,7 @@ impl Engine {
             return Some(Action::Replace(Replacement {
                 erase: restore.erase,
                 text,
+                was: String::new(),
                 layout: None,
             }));
         }
@@ -806,6 +814,7 @@ impl Engine {
             }
         }
         let erase = self.word.char_count();
+        let was = self.word.typed();
         self.word = converted;
         // Adopted now, so that the switch we asked for does not look like the
         // user changing layout.
@@ -813,6 +822,7 @@ impl Engine {
         Some(Action::Replace(Replacement {
             erase,
             text,
+            was,
             layout: Some(to_id),
         }))
     }
