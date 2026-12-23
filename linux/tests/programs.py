@@ -152,4 +152,114 @@ class Firefox(Program):
         return json.loads(title[title.index("{"):title.rindex("}") + 1])
 
 
-PROGRAMS = {"gtk": Gtk, "firefox": Firefox}
+class Copied(Program):
+    """A program whose text can only be read by selecting and copying it. That
+    makes core forget the word, so it is done once, after everything."""
+
+    def look(self):
+        return {"at": 0}
+
+    def read(self):
+        """A copy can be missed while the program is busy, so an empty answer
+        is asked for again: text that is really gone stays gone."""
+        for _ in range(4):
+            text = self.copy()
+            if text != "(nothing)":
+                break
+            self.missed = getattr(self, "missed", 0) + 1
+            time.sleep(0.3)
+        return text
+
+    def copy(self):
+        self.s.js("global.copied = undefined; imports.gi.St.Clipboard.get_default().set_text("
+                  "imports.gi.St.ClipboardType.CLIPBOARD, '(nothing)'); 0")
+        time.sleep(0.05)
+        self.keys([30], hold=[CTRL])
+        self.keys([46], hold=[CTRL])
+        time.sleep(0.15)
+        self.s.js("imports.gi.St.Clipboard.get_default().get_text("
+                  "imports.gi.St.ClipboardType.CLIPBOARD, (_, t) => { global.copied = t; }); 0")
+        self.until(lambda: self.s.js("global.copied !== undefined"), "the clipboard")
+        return end_of(self.s.js("global.copied").rstrip("\n"))
+
+    def result(self, expected, seconds=0.8):
+        time.sleep(seconds)
+        return self.read()
+
+    def reset(self, source="us", at=0):
+        self.keys([30], hold=[CTRL])
+        self.keys([BACKSPACE])
+        self.source(source)
+        time.sleep(0.3)
+
+    def start(self, command, title, folder):
+        self.s.js(f"global.q.spawn({json.dumps(command)}); 0")
+        self.until(lambda: title in (self.state()["title"] or ""), folder, 60)
+        self.until(lambda: self.state()["im"], f"the field of {folder}", 30)
+        self.settle()
+
+    def folder(self, name):
+        return pathlib.Path(tempfile.mkdtemp(prefix=name + "-", dir=self.s.root))
+
+
+class Code(Copied):
+    def open(self):
+        folder = self.folder("code")
+        user = folder / "data/User"
+        user.mkdir(parents=True)
+        (user / "settings.json").write_text(json.dumps({
+            "workbench.startupEditor": "none", "telemetry.telemetryLevel": "off",
+            "update.mode": "none", "security.workspace.trust.enabled": False,
+            "chat.disableAIFeatures": True}))
+        (folder / "test.txt").touch()
+        self.start("/snap/code/current/usr/share/code/code --no-sandbox "
+                   f"--user-data-dir {folder}/data --extensions-dir {folder}/ext "
+                   f"--password-store=basic --skip-welcome --skip-release-notes {folder}/test.txt", "test.txt", "VS Code")
+
+
+class Writer(Copied):
+    def open(self):
+        folder = self.folder("writer")
+        self.start(f"/usr/bin/soffice -env:UserInstallation=file://{folder} --writer "
+                   "--norestore --nologo --nofirststartwizard", "Writer", "Writer")
+
+
+class Chromium(Firefox):
+    """Vivaldi: Chromium's engine, in a window with nothing but the page."""
+    into_latin = 14
+
+    def open(self):
+        folder = tempfile.mkdtemp(prefix="chromium-", dir=self.s.root)
+        self.s.js("global.q.spawn('/snap/vivaldi/current/opt/vivaldi/vivaldi --no-sandbox "
+                  f"--user-data-dir={folder} --no-first-run --password-store=basic "
+                  f"--ozone-platform=wayland --app=file://{HERE}/page.html'); 0")
+        self.until(lambda: "qallap {" in (self.state()["title"] or ""), "Chromium", 60)
+        time.sleep(5)
+
+
+class Terminal(Program):
+    """GNOME Terminal's widget, with each line written to a file on Enter."""
+
+    def open(self):
+        self.out = pathlib.Path(self.s.root, "term.txt")
+        self.s.js(f"global.q.spawn('/usr/bin/python3 {HERE}/term.py {self.out}'); 0")
+        self.until(lambda: self.state()["title"] == "qallap-term" and self.state()["im"],
+                   "the terminal", 20)
+        time.sleep(1)
+
+    def reset(self, source="us", at=0):
+        self.keys([28])
+        time.sleep(0.05)
+        self.lines = len(self.out.read_text().split("\n"))
+        self.source(source)
+        time.sleep(0.1)
+
+    def result(self, expected, seconds=0.6):
+        time.sleep(seconds)
+        self.keys([28])
+        self.until(lambda: len(self.out.read_text().split("\n")) > self.lines, "the line")
+        return self.out.read_text().split("\n")[self.lines - 1]
+
+
+PROGRAMS = {"gtk": Gtk, "firefox": Firefox, "code": Code, "writer": Writer,
+            "chromium": Chromium, "terminal": Terminal}

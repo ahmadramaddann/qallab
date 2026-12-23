@@ -44,8 +44,27 @@ Hidden GNOME 50.1 session, Ubuntu 26.04, simulated keys.
 - GNOME's JavaScript engine runs WebAssembly. `core` itself has not been tried
   in it.
 
-Not yet tried with this route: VS Code, LibreOffice, terminals, Chromium.
-LibreOffice reports its text late, and Ptyxis did not start in the hidden session.
+With the real extension, on the same day, one session at a time. Each program
+had 40 fixes, 40 fixes with ` asd` typed at once after them, and (except GTK and
+Firefox) 40 fixes undone:
+
+| Program | Right | How it knows the word is erased |
+|---|---|---|
+| GTK entry | 80 of 80 | The program reports it |
+| Firefox | 80 of 80 | The program reports it |
+| VS Code editor | 120 of 120 | The program reports it |
+| Vivaldi (Chromium's engine; Chromium itself was not installed) | 120 of 120 | The program reports it |
+| LibreOffice Writer | 120 of 120 | It never does: Qallap waits 320 to 470 ms |
+| Terminal (VTE) | 120 of 120 | It reports nothing: 50 ms |
+
+- VS Code's first run of 40 had one fix not made and one reading that came back
+  empty, unexplained, while it was still starting. 120 fixes after a warm-up had
+  neither.
+- Programs that answer slowly, as Firefox does for some seconds after it starts,
+  are left alone: nothing is erased.
+- GNOME does not show extensions clicks inside windows. Comparing the text before
+  the cursor covers them.
+- Not tried: Ptyxis, VS Code's own terminal, LibreOffice Calc.
 
 ## Parts
 
@@ -75,8 +94,8 @@ linux/tests        the hidden-session tests, made from the experiments
    the cursor.
 4. Backspaces are sent behind any keys still in IBus.
 5. When the program reports the word gone, the new text is typed and the layout
-   switched. If it reports text but the word is not gone in time, the job is given
-   up. If it never reports text (terminals), a fixed 50 ms wait is used. *(call)*
+   switched. If it reports text but the word is not gone in time, the new text is
+   typed just before the held keys must go: giving up there lost the word. If it never reports text (terminals), a fixed 50 ms wait is used. *(call)*
 6. Held keys go on, in order. `core`'s limits apply: at most 500 ms.
 
 ## Safety

@@ -51,12 +51,15 @@ def core_runs(p):
 def trials(p, count, trial, expected, **reset):
     """Every trial must be right: one in forty wrong is someone's text."""
     seen = Counter()
-    for _ in range(count):
+    for i in range(count):
         p.reset(**reset)
         trial()
-        seen[p.result(expected)] += 1
+        got = p.result(expected)
+        seen[got] += 1
+        if got != expected:
+            print(f"  number {i + 1}: {got!r}", flush=True)
     stats = p.s.js(f"{STATE}._hook?.stats ?? null")
-    print(f"  {seen[expected]} of {count}  {stats}", flush=True)
+    print(f"  {seen[expected]} of {count}  {stats}  copies missed: {getattr(p, 'missed', 0)}", flush=True)
     equal(dict(seen), {expected: count})
 
 
@@ -94,6 +97,17 @@ def undo(p):
     equal(p.result(FIXED), FIXED)
     p.double_shift()
     equal(p.result(WORD), WORD)
+    equal(p.state()["source"], "us")
+
+
+@test
+def undo_trials(p):
+    def trial():
+        p.type(WORD)
+        p.double_shift()
+        time.sleep(0.6)
+        p.double_shift()
+    trials(p, 40, trial, WORD)
     equal(p.state()["source"], "us")
 
 
