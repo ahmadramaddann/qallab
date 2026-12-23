@@ -16,6 +16,20 @@ pub const SHORTCUTS_EXAMPLE: &str = "\
 # Type =name then Space.   اكتب ‎=الاسم ثم مسافة
 # {date} is today's date and {time} is the time.
 #
+سلام = السلام عليكم ورحمة الله وبركاته
+جزاك = جزاك الله خيرًا
+بسم = بسم الله الرحمن الرحيم
+d, date = {date}
+t, time = {time}
+";
+
+/// The file 0.1.0 wrote, in which every example was switched off.
+const SHORTCUTS_EXAMPLE_0_1: &str = "\
+# Qallab shortcuts — اختصارات قلّاب
+# One per line:   name, alias = text
+# Type =name then Space.   اكتب ‎=الاسم ثم مسافة
+# {date} is today's date and {time} is the time.
+#
 # Remove the # in front of a line to use it:
 # سلام = السلام عليكم ورحمة الله وبركاته
 # جزاك = جزاك الله خيرًا
@@ -100,7 +114,62 @@ pub fn ensure_files_in(dir: &Path) -> io::Result<()> {
             Err(error) => return Err(error),
         }
     }
+    replace_old_example(&dir.join(SHORTCUTS_FILE))
+}
+
+/// Gives the working examples to someone who never changed the old file.
+fn replace_old_example(path: &Path) -> io::Result<()> {
+    let untouched = read_limited(path).is_some_and(|text| {
+        text.trim_start_matches('\u{feff}').replace("\r\n", "\n") == SHORTCUTS_EXAMPLE_0_1
+    });
+    if untouched {
+        fs::write(path, SHORTCUTS_EXAMPLE)?;
+    }
     Ok(())
+}
+
+/// Why the shortcuts file was not saved.
+// Used by the window from the next task on.
+#[cfg_attr(not(test), allow(dead_code))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SaveError {
+    /// Someone else changed it since it was read.
+    Changed,
+    /// It holds something we cannot read, so we leave it.
+    Unreadable,
+    Io,
+}
+
+// Used by the window from the next task on.
+#[cfg_attr(not(test), allow(dead_code))]
+/// The shortcuts file's text: empty if there is none, `None` if it is there
+/// but cannot be read.
+pub fn load_shortcuts(path: &Path) -> Option<String> {
+    match fs::metadata(path) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Some(String::new()),
+        _ => read_limited(path),
+    }
+}
+
+// Used by the window from the next task on.
+#[cfg_attr(not(test), allow(dead_code))]
+/// Saves `new` if the file still says `loaded`. The file is replaced in one
+/// step, so it is never left half written.
+pub fn save_shortcuts(path: &Path, loaded: &str, new: &str) -> Result<(), SaveError> {
+    match load_shortcuts(path) {
+        None => return Err(SaveError::Unreadable),
+        Some(current) if current != loaded => return Err(SaveError::Changed),
+        Some(_) => {}
+    }
+    if new.len() as u64 > MAX_FILE_BYTES {
+        return Err(SaveError::Io);
+    }
+    let beside = path.with_extension("tmp");
+    let written = fs::write(&beside, new).and_then(|()| fs::rename(&beside, path));
+    written.map_err(|_| {
+        let _ = fs::remove_file(&beside);
+        SaveError::Io
+    })
 }
 
 /// The file's text, or `None` if it is missing, too large or not text.
@@ -173,8 +242,77 @@ mod tests {
     }
 
     #[test]
-    fn the_examples_change_nothing_until_edited() {
-        assert_eq!(parse_shortcuts(SHORTCUTS_EXAMPLE), []);
+    fn a_new_file_has_working_examples() {
+        let names: Vec<String> = parse_shortcuts(SHORTCUTS_EXAMPLE)
+            .into_iter()
+            .map(|shortcut| shortcut.names.join(" "))
+            .collect();
+        assert_eq!(names, ["سلام", "جزاك", "بسم", "d date", "t time"]);
+    }
+
+    #[test]
+    fn the_untouched_old_example_is_replaced() {
+        // What 0.1.0 wrote, under its old name, also as re-saved by Notepad.
+        assert!(SHORTCUTS_EXAMPLE_0_1.starts_with("# Qallab shortcuts"));
+        let crlf = format!("\u{feff}{}", SHORTCUTS_EXAMPLE_0_1.replace('\n', "\r\n"));
+        for (i, old) in [SHORTCUTS_EXAMPLE_0_1, &crlf].into_iter().enumerate() {
+            let folder = Folder::new(&format!("old-{i}"));
+            fs::write(folder.0.join(SHORTCUTS_FILE), old).unwrap();
+            ensure_files_in(&folder.0).unwrap();
+            assert_eq!(
+                fs::read_to_string(folder.0.join(SHORTCUTS_FILE)).unwrap(),
+                SHORTCUTS_EXAMPLE
+            );
+        }
+        let folder = Folder::new("changed");
+        let changed = format!("{SHORTCUTS_EXAMPLE_0_1}me = mine\n");
+        fs::write(folder.0.join(SHORTCUTS_FILE), &changed).unwrap();
+        ensure_files_in(&folder.0).unwrap();
+        assert_eq!(
+            fs::read_to_string(folder.0.join(SHORTCUTS_FILE)).unwrap(),
+            changed
+        );
+    }
+
+    #[test]
+    fn a_save_refuses_to_overwrite_a_newer_file() {
+        let folder = Folder::new("newer");
+        let path = folder.0.join(SHORTCUTS_FILE);
+        fs::write(&path, "b = 2").unwrap();
+        assert_eq!(
+            save_shortcuts(&path, "a = 1", "a = 3"),
+            Err(SaveError::Changed)
+        );
+        assert_eq!(fs::read_to_string(&path).unwrap(), "b = 2");
+    }
+
+    #[test]
+    fn an_unreadable_file_is_never_replaced() {
+        let folder = Folder::new("unreadable");
+        let path = folder.0.join(SHORTCUTS_FILE);
+        fs::write(&path, [0xC3, 0x28]).unwrap();
+        assert_eq!(load_shortcuts(&path), None);
+        assert_eq!(
+            save_shortcuts(&path, "", "a = 1"),
+            Err(SaveError::Unreadable)
+        );
+        assert_eq!(fs::read(&path).unwrap(), [0xC3, 0x28]);
+    }
+
+    #[test]
+    fn a_save_replaces_the_file_whole() {
+        let folder = Folder::new("save");
+        let path = folder.0.join(SHORTCUTS_FILE);
+        // A missing file reads as empty and may be created.
+        assert_eq!(load_shortcuts(&path).as_deref(), Some(""));
+        save_shortcuts(&path, "", "a = 1\n").unwrap();
+        save_shortcuts(&path, "a = 1\n", "a = 2\n").unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "a = 2\n");
+        assert_eq!(fs::read_dir(&folder.0).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn the_settings_example_changes_nothing_until_edited() {
         let (settings, bad) = parse_settings(SETTINGS_EXAMPLE);
         assert_eq!((settings, bad), (Settings::default(), Vec::new()));
     }
