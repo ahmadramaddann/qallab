@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>qallap-page</title>
+<!-- The window title shows which field has the keyboard and what each holds. -->
+<p><input autofocus size="40"></p>
+<p><input type="password" size="40"></p>
+<p><textarea rows="4" cols="40"></textarea></p>
+<script>
+const fields = [...document.querySelectorAll('input, textarea')];
+const show = () => {
+    // A title has a limited length, so of a long text only the end is shown.
+    const values = fields.map(f => f.value.length > 200 ? `…${f.value.length}…${f.value.slice(-60)}` : f.value);
+    document.title = `qallap ${JSON.stringify({at: fields.indexOf(document.activeElement), values})} end`;
+};
+addEventListener('input', show);
+addEventListener('focusin', show);
+setTimeout(() => { fields[0].focus(); show(); }, 200);
+</script>

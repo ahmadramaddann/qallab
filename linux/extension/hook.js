@@ -1,0 +1,512 @@
+// Gives each key to core before the program sees it, and carries out what core
+// asks for. Nothing is decided here. docs/ARCHITECTURE.md follows one fix.
+import Clutter from 'gi://Clutter';
+import GLib from 'gi://GLib';
+
+import {InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {getInputSourceManager} from 'resource:///org/gnome/shell/ui/status/keyboard.js';
+import {getKeyboardManager} from 'resource:///org/gnome/shell/misc/keyboardManager.js';
+
+import {layoutNumber} from './core.js';
+
+const PASS = 0;
+const HOLD = 1;
+
+const KEYBOARD = 0;
+const REPLAY = 1;
+
+const BACKSPACE = 14;
+
+// IBus's mark on events it has already seen.
+const IGNORED_MASK = 1 << 25;
+
+// IBus's numbers for the kind of field.
+const PURPOSE_PASSWORD = 8;
+const PURPOSE_TERMINAL = 10;
+const HINT_PRIVATE = 1 << 11;
+const HINT_HIDDEN = 1 << 12;
+
+const {CONTROL_MASK, MOD1_MASK, MOD4_MASK, SUPER_MASK} = Clutter.ModifierType;
+// Key codes of the modifiers other than Shift, and what the state shows for them.
+const MODIFIERS = [
+    [[29, 97], CONTROL_MASK],
+    [[56], MOD1_MASK],
+    [[125, 126], MOD4_MASK | SUPER_MASK],
+];
+const RIGHT_ALT = 100;
+const SHIFTS = [42, 54];
+const CAPS_LOCK = 58;
+
+// How long to wait, in milliseconds.
+const WORD_SHOWN = 150; // for the program to report the word
+const WORD_GONE = 470; // and then to report it erased, counted from the start
+const WORD_GONE_HOLDING = 320; // the same when keys are held: core gives up at 350
+const NO_REPORT = 50; // in programs that report nothing
+const LAYOUT = 100; // for GNOME to change layout
+const KEYS_SHOWN = 300; // for held keys to appear before text typed for one
+
+// Long texts are reported in part, so only this much is compared.
+const COMPARED = 200;
+
+const now = () => GLib.get_monotonic_time() / 1000;
+
+export class Hook {
+    /** onPaused(paused) and onError() are called at most once per event. */
+    constructor(core, {onPaused, onError}) {
+        this._core = core;
+        this._onPaused = onPaused;
+        this._onError = onError;
+        this._on = false;
+        this._held = []; // events core holds, oldest first
+        this._sending = []; // held events now being sent on
+        this._down = new Set(); // modifiers we saw pressed
+        this._pending = 0; // events IBus has not answered
+        this._own = 0; // our Backspaces still to come through
+        this._field = 0;
+        this._waits = new Set();
+        this._signals = [];
+        this._tickId = 0;
+        this._switching = false;
+        this._keymapChanges = 0;
+        this._replay = null; // the replay in progress
+        this._reports = 0; // times a program has reported its text
+        this._typed = null; // our last text and the report before it, until a key follows
+        this.stats = {confirmed: 0, late: 0, blind: 0, refused: 0, abandoned: 0};
+    }
+
+    enable() {
+        const im = Main.inputMethod;
+        const proto = Object.getPrototypeOf(im);
+        const seat = Clutter.get_default_backend().get_default_seat();
+        this._keyboard = seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
+        this._sources = getInputSourceManager();
+        this._on = true;
+
+        const hook = this;
+        this._injections = new InjectionManager();
+        this._injections.overrideMethod(proto, 'vfunc_filter_key_event', original => {
+            this._filterOriginal = original;
+            return function (event) {
+                return hook._filter(event);
+            };
+        });
+        this._injections.overrideMethod(proto, 'vfunc_focus_out', original => function () {
+            hook._guard(() => hook._interrupt());
+            return original.call(this);
+        });
+        im.notify_key_event = function (event, handled) {
+            proto.notify_key_event.call(this, event, handled);
+            hook._pending = Math.max(0, hook._pending - 1);
+            hook._wake();
+        };
+
+        this._connect(im, 'surrounding-text-set', () => {
+            this._reports++;
+            this._wake();
+        });
+        // GNOME does not show extensions clicks inside a window. Those are
+        // caught by comparing what is before the cursor with the word.
+        this._connect(global.display, 'notify::focus-window', () => this._interrupt());
+        this._connect(this._sources, 'current-source-changed', () => {
+            if (!this._switching)
+                this._interrupt();
+        });
+        this._connect(getKeyboardManager(), 'keymap-changed', () => {
+            this._keymapChanges++;
+            this._wake();
+        });
+    }
+
+    /** Leaves GNOME as it was and sends on every held key. */
+    disable() {
+        if (!this._on)
+            return;
+        this._on = false;
+        this._injections.clear();
+        delete Main.inputMethod.notify_key_event;
+        for (const [object, id] of this._signals)
+            object.disconnect(id);
+        this._signals = [];
+        if (this._tickId)
+            GLib.source_remove(this._tickId);
+        this._tickId = 0;
+        this._wake();
+        for (const event of [...this._sending, ...this._held])
+            this._pass(event);
+        this._sending = [];
+        this._held = [];
+        this._keyboard.run_dispose();
+        this._keyboard = null;
+    }
+
+    togglePause() {
+        this._guard(() => {
+            const {paused, job} = this._core.togglePause(now());
+            this._run(job);
+            this._onPaused(paused);
+        });
+    }
+
+    _connect(object, signal, callback) {
+        this._signals.push([object, object.connect(signal, () => this._guard(callback))]);
+    }
+
+    /** Runs f. Any error at all stops Qallap, and the keyboard stays usable. */
+    _guard(f) {
+        if (!this._on)
+            return;
+        try {
+            f();
+        } catch (error) {
+            this._fail(error);
+        }
+    }
+
+    _fail(error) {
+        if (!this._on)
+            return;
+        // Not the message, which could hold typed text.
+        console.warn(`Qallap stopped: ${error?.name} at ${error?.lineNumber}`);
+        this.disable();
+        this._onError();
+    }
+
+    /** Sends an event on its way, through IBus as GNOME does. */
+    _pass(event) {
+        const im = Main.inputMethod;
+        const waiting = this._filterOriginal.call(im, event);
+        if (waiting)
+            this._pending++;
+        return waiting;
+    }
+
+    _filter(event) {
+        if (!this._on || event.get_state() & IGNORED_MASK)
+            return this._filterOriginal.call(Main.inputMethod, event);
+        let answer = null;
+        this._guard(() => {
+            const code = event.get_key_code() - 8;
+            const down = event.type() === Clutter.EventType.KEY_PRESS;
+            if (this._own > 0 && code === BACKSPACE) {
+                this._own--;
+                answer = this._pass(event);
+                return;
+            }
+            if (!SHIFTS.includes(code))
+                this._typed = null;
+            this._updateField();
+            const unknown = this._checkModifiers(event, code, down);
+            const {verdict, job} = this._giveToCore(event, KEYBOARD);
+            if (verdict === HOLD) {
+                this._held.push(event.copy());
+                answer = true;
+            } else {
+                answer = this._pass(event);
+            }
+            this._run(job);
+            if (unknown)
+                this._interrupt();
+            // Keys core kept for itself go no further.
+            if (!this._core.busy())
+                this._held = [];
+        });
+        return answer ?? this._filterOriginal.call(Main.inputMethod, event);
+    }
+
+    _giveToCore(event, origin) {
+        return this._core.key(
+            event.get_key_code() - 8,
+            event.type() === Clutter.EventType.KEY_PRESS,
+            (event.get_state() & Clutter.ModifierType.LOCK_MASK) !== 0,
+            now(), origin, this._layout());
+    }
+
+    _layout() {
+        const source = this._sources.currentSource;
+        return source?.type === 'xkb' ? layoutNumber(source.id) : 0;
+    }
+
+    _updateField() {
+        const {_purpose: purpose, _hints: hints} = Main.inputMethod;
+        let field = 0;
+        if (purpose === PURPOSE_PASSWORD || hints & (HINT_PRIVATE | HINT_HIDDEN))
+            field = 1;
+        else if (purpose === PURPOSE_TERMINAL)
+            field = 2;
+        if (field !== this._field) {
+            this._field = field;
+            this._core.field(field);
+        }
+    }
+
+    /**
+     * GNOME keeps some releases for itself, as after Super+Space. Returns
+     * whether a modifier is down that we did not see, as with a remapped key.
+     */
+    _checkModifiers(event, code, down) {
+        const known = MODIFIERS.some(([codes]) => codes.includes(code));
+        if (known) {
+            if (down)
+                this._down.add(code);
+            else
+                this._down.delete(code);
+        }
+        if (!down || known || code === RIGHT_ALT || code === CAPS_LOCK || SHIFTS.includes(code))
+            return false;
+        const state = event.get_state();
+        let unknown = false;
+        let missed = false;
+        for (const [codes, mask] of MODIFIERS) {
+            const seen = codes.some(c => this._down.has(c));
+            const shown = (state & mask) !== 0;
+            missed ||= seen && !shown;
+            unknown ||= shown && !seen;
+        }
+        if (missed && !this._core.busy()) {
+            this._down.clear();
+            this._core.releaseAll();
+        }
+        return unknown;
+    }
+
+    _interrupt() {
+        this._typed = null;
+        this._run(this._core.interrupt(now()));
+        this._wake();
+    }
+
+    _run(job) {
+        if (this._core.busy())
+            this._startTicking();
+        if (!job)
+            return;
+        if (job.kind === 'paused')
+            this._onPaused(job.paused);
+        else if (job.kind === 'replace')
+            this._replace(job).catch(error => this._fail(error));
+        else if (job.kind === 'replay')
+            this._startReplay(job);
+    }
+
+    _startTicking() {
+        if (this._tickId)
+            return;
+        this._tickId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 20, () => {
+            this._guard(() => {
+                this._run(this._core.tick(now()));
+                this._wake();
+            });
+            if (this._on && this._core.busy())
+                return GLib.SOURCE_CONTINUE;
+            this._tickId = 0;
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    /** Replays never overlap: a second waits for the first. */
+    _startReplay(job) {
+        const replay = this._replay
+            ? this._replay.then(() => this._sendOn(job))
+            : this._sendOn(job);
+        this._replay = replay;
+        replay.then(() => {
+            if (this._replay === replay)
+                this._replay = null;
+        }).catch(error => this._fail(error));
+    }
+
+    async _sendOn(job) {
+        if (!this._on)
+            return;
+        this._sending = this._held;
+        this._held = [];
+        const text = this._before();
+        let typed = 0;
+        for (const {code, down} of job.keys) {
+            const event = this._take(code, down);
+            if (!event)
+                continue;
+            const {verdict, job: next} = this._giveToCore(event, REPLAY);
+            if (verdict === HOLD) {
+                this._held.push(event);
+            } else if (verdict === PASS) {
+                this._pass(event);
+                typed += down && !SHIFTS.includes(code) ? 1 : 0;
+            } else {
+                // Text would overtake the keys sent just before it.
+                if (typed > 0) {
+                    const shown = () => this._before()?.length >= text.length + typed;
+                    await this._until(() => this._pending === 0 && (text === null || shown()),
+                        text === null ? NO_REPORT : KEYS_SHOWN);
+                    if (text === null)
+                        await this._sleep(NO_REPORT);
+                    if (!this._on)
+                        return;
+                }
+                Main.inputMethod.commit(next.text);
+                typed += [...next.text].length;
+                continue;
+            }
+            this._run(next);
+        }
+        this._sending = [];
+        this._run(this._core.done(job.ticket, now()));
+    }
+
+    /** The oldest held event for this key; older ones were kept by core. */
+    _take(code, down) {
+        while (this._sending.length > 0) {
+            const event = this._sending.shift();
+            if (event.get_key_code() - 8 === code &&
+                (event.type() === Clutter.EventType.KEY_PRESS) === down)
+                return event;
+        }
+        return null;
+    }
+
+    async _replace(job) {
+        const im = Main.inputMethod;
+        const start = now();
+        const live = () => this._on && this._core.live() === job.ticket;
+        const abandon = why => {
+            if (!live())
+                return;
+            this.stats[why]++;
+            this._pending = 0;
+            this._own = 0;
+            this._run(this._core.abandon(job.ticket, now()));
+        };
+
+        // Backspaces must come after every key still in IBus.
+        if (!await this._until(() => this._pending === 0, WORD_SHOWN, live))
+            return abandon('abandoned');
+        if (!im.currentFocus || im.hasPreedit())
+            return abandon('refused');
+        let left = null;
+        let stale = false;
+        if (this._before() !== null) {
+            const word = [...job.was];
+            // Firefox does not report text that we typed, so while nothing
+            // has followed it, the very same report as before it will do.
+            stale = () => this._typed?.text === job.was && this._report() === this._typed.report;
+            const shown = () => !this._selecting() && (stale() ||
+                this._before()?.slice(-word.length).join('') === job.was);
+            if (word.length > 0 && !await this._until(shown, WORD_SHOWN, live))
+                return abandon('refused');
+            const text = this._before();
+            stale = stale();
+            left = stale ? this._typed.left
+                : text.slice(0, text.length - job.erase).slice(-COMPARED).join('');
+        }
+
+        this._own = job.erase * 2;
+        for (let i = 0; i < job.erase; i++) {
+            const time = GLib.get_monotonic_time();
+            this._keyboard.notify_key(time, BACKSPACE, Clutter.KeyState.PRESSED);
+            this._keyboard.notify_key(time, BACKSPACE, Clutter.KeyState.RELEASED);
+        }
+        // The word is being erased, so from here the new text is always typed:
+        // when the program reports the word gone or, if it is slow, just
+        // before core would let the held keys through.
+        const late = () => now() - start > (this._held.length > 0 ? WORD_GONE_HOLDING : WORD_GONE);
+        const sent = () => this._own === 0 && this._pending === 0;
+        await this._until(() => sent() || late(), WORD_GONE, live);
+        // A report that was already out of date must be a new one to count.
+        const reports = this._reports;
+        // Where the word had a line to itself, Firefox then reports the line above.
+        const above = () => left === '' && this._before()?.at(-1) === '\n';
+        const gone = () => this._endsWith(left) && (!stale || this._reports !== reports) || above();
+        if (left === null)
+            await this._until(late, NO_REPORT, live);
+        else
+            await this._until(() => gone() || late(), WORD_GONE, live);
+        if (!live())
+            return;
+
+        const report = this._report();
+        im.commit(job.text);
+        this._typed = {text: job.text, left, report};
+        this.stats[left === null ? 'blind' : late() ? 'late' : 'confirmed']++;
+        if (job.layout !== 0 && job.layout !== this._layout())
+            await this._switchLayout(job.layout);
+        if (live())
+            this._run(this._core.done(job.ticket, now()));
+    }
+
+    /** GNOME changes the layout a moment after being asked. */
+    async _switchLayout(layout) {
+        const source = Object.values(this._sources.inputSources)
+            .find(s => s.type === 'xkb' && layoutNumber(s.id) === layout);
+        if (!source)
+            return;
+        const before = this._keymapChanges;
+        this._switching = true;
+        source.activate(true);
+        this._switching = false;
+        await this._until(() => this._keymapChanges !== before, LAYOUT);
+    }
+
+    /** The characters before the cursor, or null if the program does not say. */
+    _before() {
+        const [text, cursor] = Main.inputMethod.getSurroundingText();
+        return text === null ? null : [...text].slice(0, cursor);
+    }
+
+    /** All that the program last said, to compare with later. */
+    _report() {
+        return JSON.stringify(Main.inputMethod.getSurroundingText());
+    }
+
+    /** Whether all of the text before the cursor, as far as compared, is this. */
+    _endsWith(text) {
+        return this._before()?.slice(-COMPARED).join('') === text;
+    }
+
+    _selecting() {
+        const [, cursor, anchor] = Main.inputMethod.getSurroundingText();
+        return cursor !== anchor;
+    }
+
+    /** Waits for a condition; false if it took too long or `live` ended. */
+    _until(condition, ms, live = () => this._on) {
+        if (!live())
+            return Promise.resolve(false);
+        if (condition())
+            return Promise.resolve(true);
+        return new Promise((resolve, reject) => {
+            const wait = {};
+            const end = result => {
+                this._waits.delete(wait);
+                GLib.source_remove(id);
+                resolve(result);
+            };
+            wait.check = () => {
+                try {
+                    if (!live())
+                        end(false);
+                    else if (condition())
+                        end(true);
+                } catch (error) {
+                    this._waits.delete(wait);
+                    reject(error);
+                }
+            };
+            const id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+                this._waits.delete(wait);
+                resolve(false);
+                return GLib.SOURCE_REMOVE;
+            });
+            this._waits.add(wait);
+        });
+    }
+
+    _sleep(ms) {
+        return this._until(() => false, ms);
+    }
+
+    _wake() {
+        for (const wait of [...this._waits])
+            wait.check();
+    }
+}
