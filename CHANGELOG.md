@@ -2,6 +2,13 @@
 
 All notable changes to Qallab are listed here.
 
+## [0.2.3] - pre-release
+
+- A new program icon, drawn from the author's sketch: ق and Q in one face, with
+  simpler drawings for small sizes. The tray icon is unchanged.
+
+Windows will warn before running it, since it is not signed yet.
+
 ## [0.2.2] - pre-release
 
 - A new program icon, ق and Q turning into each other, for the program file,
