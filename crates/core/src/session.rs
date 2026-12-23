@@ -73,8 +73,12 @@ impl Session {
     /// still time to send them on ahead of newer ones.
     pub const GIVE_UP_MS: u64 = 350;
 
-    /// The extra time a paste gets for each character erased or typed.
-    const PASTE_MS_PER_CHAR: u64 = 3;
+    /// The extra time a paste, or a long replacement, gets for each character
+    /// erased or typed.
+    const MS_PER_CHAR: u64 = 3;
+
+    /// A replacement of more characters than this gets that extra time.
+    const SHORT_CHARS: usize = 100;
 
     pub fn new(engine: Engine) -> Self {
         Self {
@@ -291,10 +295,14 @@ impl Session {
         let work = match action {
             // Nothing is replaced, so nothing needs holding.
             Action::Paused(paused) => return self.job(now_ms, Work::Paused(paused)),
-            Action::Replace(replacement) => Work::Replace(replacement),
+            Action::Replace(replacement) => {
+                if characters(&replacement) > Self::SHORT_CHARS {
+                    limit_ms = Some(Self::long_limit_ms(&replacement));
+                }
+                Work::Replace(replacement)
+            }
             Action::Paste(replacement) => {
-                let characters = replacement.erase + replacement.text.chars().count();
-                limit_ms = Some(Gate::LIMIT_MS + Self::PASTE_MS_PER_CHAR * characters as u64);
+                limit_ms = Some(Self::long_limit_ms(&replacement));
                 Work::Paste {
                     replacement,
                     lift: self.gate.lift(),
@@ -316,6 +324,10 @@ impl Session {
             None => self.gate.close(now_ms),
         }
         self.job(now_ms, work)
+    }
+
+    fn long_limit_ms(replacement: &Replacement) -> u64 {
+        Gate::LIMIT_MS + Self::MS_PER_CHAR * characters(replacement) as u64
     }
 
     /// Sends on the held keys, or opens the gate if there are none.
@@ -359,4 +371,9 @@ impl Session {
             work,
         }
     }
+}
+
+/// How many keys it takes to erase the old text and type the new.
+fn characters(replacement: &Replacement) -> usize {
+    replacement.erase + replacement.text.chars().count()
 }
