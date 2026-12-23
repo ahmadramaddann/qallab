@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
 use qallap_core::engine::LayoutId;
-use qallap_core::settings::{Settings, parse_settings};
+use qallap_core::settings::Settings;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Globalization::GetUserDefaultUILanguage;
 use windows::Win32::Graphics::Gdi::{
@@ -80,6 +80,10 @@ struct Tray {
     /// Whether copies are kept for pasting.
     history: bool,
     bad_lines: Vec<usize>,
+    /// The settings file is there but cannot be read.
+    unreadable: bool,
+    /// The settings in force, once any have been read.
+    settings: Option<Settings>,
     stamp: Option<SystemTime>,
     installed: Vec<LayoutId>,
     taskbar_created: u32,
@@ -108,16 +112,30 @@ impl Tray {
         if !force && stamp == self.stamp && installed == self.installed {
             return;
         }
-        let (settings, bad_lines) = path
-            .and_then(|path| paths::read_limited(&path))
-            .map(|text| parse_settings(&text))
-            .unwrap_or_else(|| (Settings::default(), Vec::new()));
+        let text = match &path {
+            Some(path) => paths::load_text(path),
+            None => Some(String::new()),
+        };
+        let (settings, bad_lines) = paths::settings_from(text.as_deref(), self.settings.as_ref());
+        let unreadable = bad_lines.is_none();
+        // An unreadable file is looked at every time, so say and do nothing
+        // again unless something changed.
+        if unreadable && !force && self.settings.is_some() && installed == self.installed {
+            if !self.unreadable {
+                self.unreadable = true;
+                self.notify(NIM_MODIFY);
+            }
+            return;
+        }
         let pair = layouts::pick_pair(&installed, settings.layouts.as_ref());
         self.conversion_on = pair.as_ref().is_some_and(|pair| pair.a.0 != pair.b.0);
         self.history = settings.options.clips_max > 0;
-        self.stamp = stamp;
+        // Not remembered when unreadable, so that the file is tried again.
+        self.stamp = stamp.filter(|_| !unreadable);
         self.installed = installed;
-        self.bad_lines = bad_lines;
+        self.bad_lines = bad_lines.unwrap_or_default();
+        self.unreadable = unreadable;
+        self.settings = Some(settings.clone());
         // SAFETY: no arguments.
         self.lang = strings::lang(settings.language, unsafe { GetUserDefaultUILanguage() });
         if let Ok(mut ignore) = self.ignore.lock() {
@@ -142,7 +160,13 @@ impl Tray {
             hIcon: self.icons[usize::from(self.letter == 'Q')][usize::from(self.paused)],
             ..Default::default()
         };
-        let tip = strings::tooltip(self.lang, self.conversion_on, self.paused, &self.bad_lines);
+        let tip = strings::tooltip(
+            self.lang,
+            self.conversion_on,
+            self.paused,
+            &self.bad_lines,
+            self.unreadable,
+        );
         // The last unit stays zero.
         for (slot, unit) in data.szTip[..127].iter_mut().zip(tip.encode_utf16()) {
             *slot = unit;
@@ -540,6 +564,8 @@ pub fn run(
         conversion_on: false,
         history: false,
         bad_lines: Vec::new(),
+        unreadable: false,
+        settings: None,
         stamp: None,
         installed: Vec::new(),
         // SAFETY: a constant string.

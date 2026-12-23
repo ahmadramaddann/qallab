@@ -218,7 +218,7 @@ fn switch_language(window: HWND) {
         let path = dir.join(paths::SETTINGS_FILE);
         // A settings file we cannot read or write only means the choice is not
         // remembered.
-        if let Some(text) = paths::load_shortcuts(&path) {
+        if let Some(text) = paths::load_text(&path) {
             let _ = paths::save_shortcuts(&path, &text, &paths::set_language(&text, lang));
         }
     }
@@ -246,7 +246,7 @@ pub fn set_layouts(layouts: Option<Layouts>) {
 /// Shows changes made to the file outside the window.
 pub fn tick() {
     let Some(window) = current() else { return };
-    let on_disk = shortcuts_path().and_then(|path| paths::load_shortcuts(&path));
+    let on_disk = shortcuts_path().and_then(|path| paths::load_text(&path));
     if STATE.with_borrow(|state| state.loaded != on_disk) {
         reload(window);
     }
@@ -466,7 +466,7 @@ fn get_text(window: HWND, id: i32) -> String {
 
 /// Reads the file again and fills the list.
 fn reload(window: HWND) {
-    let loaded = shortcuts_path().and_then(|path| paths::load_shortcuts(&path));
+    let loaded = shortcuts_path().and_then(|path| paths::load_text(&path));
     let entries = loaded
         .as_deref()
         .map(|text| ShortcutsDoc::parse(text).entries())
