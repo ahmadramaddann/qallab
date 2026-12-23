@@ -61,6 +61,11 @@ pub struct Session {
     /// The job was given up and the held keys are being sent on.
     releasing: bool,
     query: Option<Query>,
+    /// The ticket of held keys that are on their way back. The gate stays
+    /// closed until they are in, or newer keys would pass them.
+    replaying: Option<u64>,
+    /// A replacement, lookup or selection has not answered yet.
+    working: bool,
 }
 
 impl Session {
@@ -79,6 +84,8 @@ impl Session {
             busy: false,
             releasing: false,
             query: None,
+            replaying: None,
+            working: false,
         }
     }
 
@@ -189,6 +196,13 @@ impl Session {
 
     /// The job with this ticket is finished.
     pub fn done(&mut self, ticket: u64, now_ms: u64) -> Option<Job> {
+        // Its own ticket counts even after an interruption: the keys were sent.
+        if self.replaying == Some(ticket) {
+            self.replaying = None;
+            self.gate.all_returned();
+            // A job that one of those keys started sends the rest when done.
+            return (!self.working).then(|| self.finish(now_ms)).flatten();
+        }
         if !self.current(ticket) {
             return None;
         }
@@ -294,6 +308,7 @@ impl Session {
         };
         self.ticket += 1;
         self.busy = true;
+        self.working = true;
         self.releasing = false;
         match limit_ms {
             // Keys pressed meanwhile wait for the whole item.
@@ -305,12 +320,17 @@ impl Session {
 
     /// Sends on the held keys, or opens the gate if there are none.
     fn finish(&mut self, now_ms: u64) -> Option<Job> {
+        self.working = false;
+        if self.replaying.is_some() {
+            return None; // [`done`](Self::done) comes back here.
+        }
         let held = self.gate.drain();
         if held.is_empty() {
             self.gate.open();
             self.busy = false;
             return None;
         }
+        self.replaying = Some(self.ticket);
         Some(self.job(now_ms, Work::Replay(held)))
     }
 
@@ -319,6 +339,8 @@ impl Session {
         let held = self.gate.drain();
         self.gate.open();
         self.busy = false;
+        self.working = false;
+        self.replaying = None;
         self.cancel();
         held
     }
