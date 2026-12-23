@@ -43,7 +43,8 @@ use windows::core::{HSTRING, PCWSTR, w};
 use crate::clipboard;
 use crate::hook::{Config, HookSender, ToHook};
 use crate::strings::{self, ITEMS, Item, Lang};
-use crate::{layouts, paths, util, window};
+use crate::window::{self, Tab};
+use crate::{layouts, paths, util};
 
 /// Sent by the icon.
 const WM_APP_TRAY: u32 = WM_APP + 1;
@@ -116,6 +117,7 @@ impl Tray {
             *ignore = settings.ignore;
         }
         window::set_layouts(pair.clone());
+        window::set_options(settings.options.clone());
         self.hook.send(ToHook::Configure(Box::new(Config {
             options: settings.options,
             layouts: pair,
@@ -366,7 +368,8 @@ fn show_menu(window: HWND) {
         Item::ClearHistory => {
             with(|tray| tray.hook.send(ToHook::ClearClips));
         }
-        Item::Shortcuts | Item::HowTo => window::show(lang),
+        Item::Shortcuts => window::show(Some(Tab::Shortcuts), lang),
+        Item::HowTo => window::show(Some(Tab::HowTo), lang),
         Item::EditSettings => edit(paths::SETTINGS_FILE),
         Item::StartWithWindows => set_start_with_windows(!starts_with_windows()),
         Item::About => {
@@ -412,7 +415,7 @@ unsafe extern "system" fn window_proc(
                 && let Some(lang) = with(|tray| tray.lang)
             {
                 // Outside `with`: making a window calls back into this thread.
-                window::show(lang);
+                window::show(None, lang);
             }
         }
         WM_CLIPBOARDUPDATE => {
@@ -511,9 +514,15 @@ pub fn run(
     move_old_run_value();
     tray.reload(true);
     tray.add_icon();
+    let lang = tray.lang;
     TRAY.with(|cell| *cell.borrow_mut() = Some(tray));
     let _ = ready.send(window.0 as isize);
     clipboard::listen(window.0 as isize);
+    if let Some(dir) = paths::data_dir()
+        && paths::first_start(&dir)
+    {
+        window::show(Some(Tab::HowTo), lang);
+    }
 
     // SAFETY: the window is ours; the message is valid for each call.
     unsafe {

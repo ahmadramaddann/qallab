@@ -4,6 +4,8 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
+use crate::strings::Lang;
+
 pub const SHORTCUTS_FILE: &str = "shortcuts.txt";
 pub const SETTINGS_FILE: &str = "settings.ini";
 
@@ -63,6 +65,52 @@ pub const SETTINGS_EXAMPLE: &str = "\
 # Menu language: auto, ar or en.
 # language = auto
 ";
+
+/// Whether this is the first start with this folder, noting that it has now
+/// happened. A folder that cannot be written is never a first start, so the
+/// intro cannot come back every time.
+pub fn first_start(dir: &Path) -> bool {
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(dir.join("welcomed"))
+        .is_ok()
+}
+
+/// The settings text with the menu language set, everything else as it was.
+pub fn set_language(text: &str, lang: Lang) -> String {
+    let line = match lang {
+        Lang::Arabic => "language = ar",
+        Lang::English => "language = en",
+    };
+    let ending = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut found = false;
+    let mut new: String = text
+        .split_inclusive('\n')
+        .map(|old| {
+            let body = old.trim_end_matches(['\r', '\n']);
+            let sets_it = body.split_once('=').is_some_and(|(key, _)| {
+                key.trim_start_matches('\u{feff}')
+                    .trim()
+                    .eq_ignore_ascii_case("language")
+            });
+            if sets_it {
+                found = true;
+                format!("{line}{}", &old[body.len()..])
+            } else {
+                old.to_owned()
+            }
+        })
+        .collect();
+    if !found {
+        if !new.is_empty() && !new.ends_with('\n') {
+            new.push_str(ending);
+        }
+        new.push_str(line);
+        new.push_str(ending);
+    }
+    new
+}
 
 /// The folder's name before 0.2.0.
 const OLD_FOLDER: &str = "qallab";
@@ -198,7 +246,7 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
 
-    use qallap_core::settings::{Settings, parse_settings};
+    use qallap_core::settings::{Language, Settings, parse_settings};
     use qallap_core::shortcuts::parse_shortcuts;
 
     use super::*;
@@ -360,6 +408,29 @@ mod tests {
         let folder = Folder::new("nothing");
         migrate_data(&folder.0.join("qallab"), &folder.0.join("qallap")).unwrap();
         assert!(!folder.0.join("qallap").exists());
+    }
+
+    #[test]
+    fn the_first_start_happens_once() {
+        let folder = Folder::new("first");
+        assert!(first_start(&folder.0));
+        assert!(!first_start(&folder.0));
+        assert!(!first_start(&folder.0.join("absent")));
+    }
+
+    #[test]
+    fn choosing_a_language_changes_only_that_line() {
+        let added = set_language("# c\r\n# language = auto\r\n", Lang::Arabic);
+        assert_eq!(added, "# c\r\n# language = auto\r\nlanguage = ar\r\n");
+        let replaced = set_language("Language = en\ntrigger = f5", Lang::Arabic);
+        assert_eq!(replaced, "language = ar\ntrigger = f5");
+        assert_eq!(
+            set_language("x = 1", Lang::English),
+            "x = 1\nlanguage = en\n"
+        );
+        let (settings, bad) = parse_settings(&added);
+        assert_eq!(settings.language, Language::Arabic);
+        assert!(bad.is_empty());
     }
 
     #[test]

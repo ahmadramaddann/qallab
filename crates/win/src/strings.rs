@@ -1,5 +1,7 @@
 //! Everything Qallap says, in Arabic and English.
 
+use qallap_core::engine::{Hotkey, Options};
+use qallap_core::gesture::Trigger;
 use qallap_core::settings::Language;
 use qallap_core::shortcuts_doc::Refusal;
 
@@ -100,10 +102,13 @@ pub enum Text {
     Changed,
     NotSaved,
     Saved,
+    ShortcutsTab,
+    HowToTab,
+    OtherLanguage,
 }
 
 #[cfg(test)]
-const TEXTS: [Text; 15] = [
+const TEXTS: [Text; 18] = [
     Text::YouType,
     Text::YouGet,
     Text::Name,
@@ -119,6 +124,9 @@ const TEXTS: [Text; 15] = [
     Text::Changed,
     Text::NotSaved,
     Text::Saved,
+    Text::ShortcutsTab,
+    Text::HowToTab,
+    Text::OtherLanguage,
 ];
 
 pub fn say(text: Text, lang: Lang) -> &'static str {
@@ -144,6 +152,10 @@ pub fn say(text: Text, lang: Lang) -> &'static str {
         ),
         Text::NotSaved => ("تعذّر الحفظ.", "Could not save."),
         Text::Saved => ("حُفظ.", "Saved."),
+        Text::ShortcutsTab => ("اختصاراتي", "Shortcuts"),
+        Text::HowToTab => ("كيف أستعمله", "How to use"),
+        // The button names the language it switches to.
+        Text::OtherLanguage => ("English", "العربية"),
     };
     match lang {
         Lang::Arabic => arabic,
@@ -171,6 +183,101 @@ pub fn refusal(why: &Refusal, lang: Lang) -> String {
         ),
         Refusal::NoSuchLine => pick("لم يعد هذا السطر موجودًا.", "That row is no longer there."),
     }
+}
+
+/// The name printed on a key, by its scan code.
+fn key_name(scan: u16) -> String {
+    const ROWS: [(&str, u16); 4] = [
+        ("1234567890", 0x02),
+        ("QWERTYUIOP", 0x10),
+        ("ASDFGHJKL", 0x1E),
+        ("ZXCVBNM", 0x2C),
+    ];
+    match scan {
+        0x1C => "Enter".to_owned(),
+        0x45 => "Pause".to_owned(),
+        0x46 => "Scroll Lock".to_owned(),
+        0x57 => "F11".to_owned(),
+        0x58 => "F12".to_owned(),
+        0x3B..=0x44 => format!("F{}", scan - 0x3A),
+        _ => ROWS
+            .iter()
+            .find_map(|&(row, first)| row.chars().nth(usize::from(scan.checked_sub(first)?)))
+            .map_or_else(|| "?".to_owned(), String::from),
+    }
+}
+
+fn combination(key: Hotkey) -> String {
+    let mut parts = Vec::new();
+    for (held, name) in [(key.ctrl, "Ctrl"), (key.alt, "Alt"), (key.shift, "Shift")] {
+        if held {
+            parts.push(name.to_owned());
+        }
+    }
+    // Ctrl + Shift is the usual way round.
+    if key.ctrl && key.shift && !key.alt {
+        parts = vec!["Ctrl".to_owned(), "Shift".to_owned()];
+    }
+    parts.push(key_name(key.scan));
+    parts.join(" + ")
+}
+
+/// The "How to use" lines, naming the keys that are in use.
+pub fn how_to(options: &Options, lang: Lang) -> Vec<String> {
+    let arabic = lang == Lang::Arabic;
+    let twice = |key: &str| {
+        if arabic {
+            format!("اضغط {key} مرتين")
+        } else {
+            format!("press {key} twice")
+        }
+    };
+    let once = |key: &str| {
+        if arabic {
+            format!("اضغط {key}")
+        } else {
+            format!("press {key}")
+        }
+    };
+    let (fix, select) = match options.trigger {
+        Trigger::DoubleShift => (twice("Shift"), format!("Ctrl + {}", twice("Shift"))),
+        Trigger::DoubleCtrl => (twice("Ctrl"), format!("Shift + {}", twice("Ctrl"))),
+        Trigger::Key(scan) => {
+            let key = key_name(scan);
+            (once(&key), format!("Ctrl + {}", once(&key)))
+        }
+    };
+    let pause = combination(options.pause);
+    let mut lines = if arabic {
+        vec![
+            format!(
+                "جرّب الآن: واللغة إنجليزية اكتب lvpfh ثم {fix}، فتصير «مرحبا». \
+                 وإعادة الضغط فورًا تُرجعها."
+            ),
+            "الاختصار: اكتب = ثم اسمه ثم مسافة، فيظهر نصه.".to_owned(),
+            format!("نص محدد بلغة خاطئة: حدّده ثم {select}."),
+            format!("الإيقاف المؤقت أو الاستئناف: {pause}."),
+        ]
+    } else {
+        vec![
+            format!(
+                "Try it now: with the layout on English, type lvpfh, then {fix}. \
+                 It becomes مرحبا. Press again at once to undo."
+            ),
+            "Shortcuts: type =, its name, then Space, and its text appears.".to_owned(),
+            format!("Selected text in the wrong language: select it, then {select}."),
+            format!("Pause or resume: {pause}."),
+        ]
+    };
+    if options.clips_max > 0 {
+        let cycle = combination(options.paste.cycle);
+        lines.push(if arabic {
+            format!("لصق ما نسخته سابقًا: {cycle}، وكرّرها للأقدم.")
+        } else {
+            format!("Paste earlier copies: {cycle}, and again for older ones.")
+        });
+    }
+    lines
 }
 
 /// Whether the menu has this item. `history` says whether copies are kept.
@@ -227,7 +334,7 @@ pub fn about(lang: Lang) -> String {
 
 #[cfg(test)]
 mod tests {
-    use qallap_core::settings::Language;
+    use qallap_core::settings::{Language, parse_settings};
 
     use super::*;
 
@@ -301,6 +408,35 @@ mod tests {
         }
         for lang in [Lang::Arabic, Lang::English] {
             assert!(refusal(&Refusal::Taken("jz".into()), lang).contains("jz"));
+        }
+    }
+
+    #[test]
+    fn how_to_use_names_the_keys_in_their_order() {
+        for lang in [Lang::Arabic, Lang::English] {
+            let lines = how_to(&Options::default(), lang);
+            assert!(lines[0].contains("lvpfh") && lines[0].contains("Shift"));
+            let mut rest = lines[1..].iter();
+            for key in ["=", "Ctrl", "Ctrl + Shift + F12", "Ctrl + Alt + V"] {
+                assert!(rest.any(|line| line.contains(key)), "{lang:?} {key}");
+            }
+        }
+        assert_ne!(
+            how_to(&Options::default(), Lang::Arabic),
+            how_to(&Options::default(), Lang::English)
+        );
+    }
+
+    #[test]
+    fn how_to_use_follows_the_settings() {
+        let (settings, bad) =
+            parse_settings("trigger = f5\npaste-history-size = 0\npause-hotkey = ctrl+alt+p");
+        assert!(bad.is_empty());
+        for lang in [Lang::Arabic, Lang::English] {
+            let lines = how_to(&settings.options, lang);
+            assert!(lines[0].contains("F5") && !lines[0].contains("Shift"));
+            assert!(lines.iter().any(|line| line.contains("Ctrl + Alt + P")));
+            assert!(!lines.iter().any(|line| line.contains("Ctrl + Alt + V")));
         }
     }
 

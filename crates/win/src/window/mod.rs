@@ -15,6 +15,13 @@ pub fn rows(entries: &[Entry], now: LocalTime) -> Vec<(String, String)> {
         .collect()
 }
 
+/// The window's two pages.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tab {
+    Shortcuts,
+    HowTo,
+}
+
 /// A size given for a 96 dpi screen, on a screen of `dpi`.
 pub fn scale(size: i32, dpi: u32) -> i32 {
     (size * dpi as i32 + 48) / 96
@@ -23,7 +30,7 @@ pub fn scale(size: i32, dpi: u32) -> i32 {
 #[cfg(windows)]
 mod sys;
 #[cfg(windows)]
-pub use sys::{handle_message, set_layouts, show, tick};
+pub use sys::{handle_message, set_layouts, set_options, show, tick};
 
 #[cfg(test)]
 mod tests {
