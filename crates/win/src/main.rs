@@ -21,6 +21,7 @@ mod strings;
 mod tray;
 #[cfg(windows)]
 mod util;
+mod window;
 #[cfg(windows)]
 mod worker;
 

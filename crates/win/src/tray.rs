@@ -43,7 +43,7 @@ use windows::core::{HSTRING, PCWSTR, w};
 use crate::clipboard;
 use crate::hook::{Config, HookSender, ToHook};
 use crate::strings::{self, ITEMS, Item, Lang};
-use crate::{layouts, paths, util};
+use crate::{layouts, paths, util, window};
 
 /// Sent by the icon.
 const WM_APP_TRAY: u32 = WM_APP + 1;
@@ -365,7 +365,7 @@ fn show_menu(window: HWND) {
         Item::ClearHistory => {
             with(|tray| tray.hook.send(ToHook::ClearClips));
         }
-        Item::EditShortcuts => edit(paths::SHORTCUTS_FILE),
+        Item::Shortcuts | Item::HowTo => window::show(lang),
         Item::EditSettings => edit(paths::SETTINGS_FILE),
         Item::StartWithWindows => set_start_with_windows(!starts_with_windows()),
         Item::About => {
@@ -405,8 +405,13 @@ unsafe extern "system" fn window_proc(
     match message {
         WM_APP_TRAY => {
             let event = (lparam.0 as u32) & 0xFFFF;
-            if event == WM_CONTEXTMENU || event == NIN_SELECT || event == NIN_KEYSELECT {
+            if event == WM_CONTEXTMENU {
                 show_menu(window);
+            } else if (event == NIN_SELECT || event == NIN_KEYSELECT)
+                && let Some(lang) = with(|tray| tray.lang)
+            {
+                // Outside `with`: making a window calls back into this thread.
+                window::show(lang);
             }
         }
         WM_CLIPBOARDUPDATE => {
@@ -513,6 +518,10 @@ pub fn run(
         SetTimer(Some(window), 1, RELOAD_MS, None);
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
+            // Tab and Esc in our window.
+            if window::handle_message(&message) {
+                continue;
+            }
             let _ = TranslateMessage(&message);
             DispatchMessageW(&message);
         }

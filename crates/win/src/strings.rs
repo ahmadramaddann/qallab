@@ -12,7 +12,8 @@ pub enum Lang {
 pub enum Item {
     Pause,
     ClearHistory,
-    EditShortcuts,
+    Shortcuts,
+    HowTo,
     EditSettings,
     StartWithWindows,
     About,
@@ -20,10 +21,11 @@ pub enum Item {
 }
 
 /// The menu, top to bottom.
-pub const ITEMS: [Item; 7] = [
+pub const ITEMS: [Item; 8] = [
     Item::Pause,
     Item::ClearHistory,
-    Item::EditShortcuts,
+    Item::Shortcuts,
+    Item::HowTo,
     Item::EditSettings,
     Item::StartWithWindows,
     Item::About,
@@ -50,7 +52,8 @@ pub fn label(item: Item, lang: Lang) -> &'static str {
     let (arabic, english) = match item {
         Item::Pause => ("إيقاف مؤقت", "Pause"),
         Item::ClearHistory => ("مسح سجل اللصق", "Clear paste history"),
-        Item::EditShortcuts => ("تعديل الاختصارات", "Edit shortcuts"),
+        Item::Shortcuts => ("اختصاراتي", "Shortcuts"),
+        Item::HowTo => ("كيف أستعمله", "How to use"),
         Item::EditSettings => ("تعديل الإعدادات", "Edit settings"),
         Item::StartWithWindows => ("التشغيل مع ويندوز", "Start with Windows"),
         Item::About => ("حول", "About"),
@@ -59,6 +62,22 @@ pub fn label(item: Item, lang: Lang) -> &'static str {
     match lang {
         Lang::Arabic => arabic,
         Lang::English => english,
+    }
+}
+
+/// The window's title.
+pub fn window_title(lang: Lang) -> &'static str {
+    match lang {
+        Lang::Arabic => "قلّاب Qallap",
+        Lang::English => "Qallap قلّاب",
+    }
+}
+
+/// Above the box to try things in.
+pub fn try_label(lang: Lang) -> &'static str {
+    match lang {
+        Lang::Arabic => "جرّب هنا: اكتب lvpfh ثم اضغط Shift مرتين",
+        Lang::English => "Try here: type lvpfh, then press Shift twice",
     }
 }
 
@@ -141,6 +160,25 @@ mod tests {
             label(Item::ClearHistory, Lang::English),
             "Clear paste history"
         );
+    }
+
+    #[test]
+    fn the_menu_opens_the_window_instead_of_notepad() {
+        assert!(ITEMS.contains(&Item::Shortcuts));
+        assert!(ITEMS.contains(&Item::HowTo));
+        assert_eq!(label(Item::Shortcuts, Lang::Arabic), "اختصاراتي");
+        assert_eq!(label(Item::Shortcuts, Lang::English), "Shortcuts");
+        assert_eq!(label(Item::HowTo, Lang::Arabic), "كيف أستعمله");
+        assert_eq!(label(Item::HowTo, Lang::English), "How to use");
+    }
+
+    #[test]
+    fn the_try_box_says_what_to_try_in_both_languages() {
+        for lang in [Lang::Arabic, Lang::English] {
+            assert!(try_label(lang).contains("lvpfh"), "{lang:?}");
+            assert!(try_label(lang).contains("Shift"), "{lang:?}");
+        }
+        assert_ne!(try_label(Lang::Arabic), try_label(Lang::English));
     }
 
     #[test]
