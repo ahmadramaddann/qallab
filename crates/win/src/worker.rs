@@ -37,6 +37,8 @@ pub enum WorkerJob {
     },
     ReadSelection {
         ticket: u64,
+        /// The window that had the keyboard when the selection was asked for.
+        window: isize,
     },
 }
 
@@ -118,7 +120,12 @@ fn type_out(
     hook.send(ToHook::Done { ticket });
 }
 
-pub fn worker(jobs: Receiver<WorkerJob>, hook: HookSender, ignore: Arc<Mutex<Vec<String>>>) {
+pub fn worker(
+    jobs: Receiver<WorkerJob>,
+    hook: HookSender,
+    ignore: Arc<Mutex<Vec<String>>>,
+    live: Arc<AtomicU64>,
+) {
     // SAFETY: called once on this thread. If it fails, accessibility calls
     // fail later and are treated as "unknown".
     let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
@@ -158,8 +165,10 @@ pub fn worker(jobs: Receiver<WorkerJob>, hook: HookSender, ignore: Arc<Mutex<Vec
                     now: local_time(),
                 });
             }
-            WorkerJob::ReadSelection { ticket } => {
-                let text = selection::read_selection().unwrap_or_default();
+            WorkerJob::ReadSelection { ticket, window } => {
+                let still_wanted =
+                    || live.load(Ordering::SeqCst) == ticket && util::foreground() == window;
+                let text = selection::read_selection(still_wanted).unwrap_or_default();
                 hook.send(ToHook::Selection { ticket, text });
             }
         }

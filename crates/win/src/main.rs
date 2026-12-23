@@ -92,8 +92,8 @@ fn main() -> windows::core::Result<()> {
         move || worker::typist(typist_jobs, sender, live)
     });
     thread::spawn({
-        let (sender, ignore) = (sender.clone(), ignore.clone());
-        move || worker::worker(worker_jobs, sender, ignore)
+        let (sender, ignore, live) = (sender.clone(), ignore.clone(), live.clone());
+        move || worker::worker(worker_jobs, sender, ignore, live)
     });
     let tray = thread::spawn(move || tray::run(sender, ignore, ready));
 

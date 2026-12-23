@@ -7,6 +7,9 @@ use windows::Win32::System::Threading::{
     OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
     QueryFullProcessImageNameW,
 };
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     GUITHREADINFO, GetClassNameW, GetForegroundWindow, GetGUIThreadInfo, GetWindowThreadProcessId,
 };
@@ -29,6 +32,14 @@ pub fn handle(window: isize) -> HWND {
 pub fn foreground() -> isize {
     // SAFETY: no arguments.
     unsafe { GetForegroundWindow().0 as isize }
+}
+
+/// Whether no Ctrl, Alt, Shift or Win key is down.
+pub fn no_modifier_down() -> bool {
+    [VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN]
+        .iter()
+        // SAFETY: no pointers.
+        .all(|key| unsafe { GetAsyncKeyState(i32::from(key.0)) } >= 0)
 }
 
 /// The window with the keyboard: the focused control, or else the foreground

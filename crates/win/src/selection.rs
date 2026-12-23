@@ -11,6 +11,9 @@ pub fn usable_copy(text: &str) -> bool {
 pub trait Clipboard {
     /// Changes whenever anything writes to the clipboard.
     fn sequence(&mut self) -> u32;
+    /// Whether the selection is still waited for, and keys sent now would not
+    /// mix with any the person is holding.
+    fn still_wanted(&mut self) -> bool;
     /// Asks the program to copy its selection.
     fn copy(&mut self);
     fn read_text(&mut self) -> Option<String>;
@@ -32,6 +35,10 @@ const RESTORE_ATTEMPTS: u32 = 20;
 /// Copies the selection, then puts the clipboard back as it was.
 pub fn copy_selection(clipboard: &mut impl Clipboard) -> Option<String> {
     let before = clipboard.sequence();
+    // Asked last: saving the clipboard can take any length of time.
+    if !clipboard.still_wanted() {
+        return None;
+    }
     clipboard.copy();
     let changed = (0..COPY_STEPS).any(|_| {
         clipboard.pause();
@@ -75,10 +82,10 @@ mod sys {
 
     /// The selected text, or `None` if there is none that can safely be typed
     /// over.
-    pub fn read_selection() -> Option<String> {
+    pub fn read_selection(still_wanted: impl Fn() -> bool) -> Option<String> {
         match by_accessibility() {
             Ok(selection) => selection,
-            Err(()) => by_copying(),
+            Err(()) => by_copying(still_wanted),
         }
     }
 
@@ -117,12 +124,18 @@ mod sys {
         }
     }
 
-    struct System(clipboard::Snapshot);
+    struct System<F> {
+        before: clipboard::Snapshot,
+        still_wanted: F,
+    }
 
-    impl Clipboard for System {
+    impl<F: Fn() -> bool> Clipboard for System<F> {
         fn sequence(&mut self) -> u32 {
             // SAFETY: no arguments.
             unsafe { GetClipboardSequenceNumber() }
+        }
+        fn still_wanted(&mut self) -> bool {
+            (self.still_wanted)() && util::no_modifier_down()
         }
         fn copy(&mut self) {
             send::send(&send::plan_copy(), send::TAG_OWN);
@@ -131,7 +144,7 @@ mod sys {
             clipboard::read_text()
         }
         fn restore(&mut self) -> bool {
-            clipboard::restore(&self.0)
+            clipboard::restore(&self.before)
         }
         fn gave_up(&mut self) {
             LATE_COPY.expect(util::now_ms());
@@ -143,10 +156,13 @@ mod sys {
 
     /// Copies with Ctrl+Insert. If the clipboard cannot be saved completely,
     /// it is left alone.
-    fn by_copying() -> Option<String> {
+    fn by_copying(still_wanted: impl Fn() -> bool) -> Option<String> {
         // Neither the selection nor what is put back is something the user copied.
         let _own = OwnUse::of(&OWN_USES);
-        copy_selection(&mut System(clipboard::snapshot()?))
+        copy_selection(&mut System {
+            before: clipboard::snapshot()?,
+            still_wanted,
+        })
     }
 }
 
@@ -164,6 +180,7 @@ mod tests {
         waited: Option<u32>,
         sequence: u32,
         gave_up: bool,
+        wanted: bool,
     }
 
     impl Fake {
@@ -175,6 +192,7 @@ mod tests {
                 waited: None,
                 sequence: 7,
                 gave_up: false,
+                wanted: true,
             }
         }
     }
@@ -182,6 +200,9 @@ mod tests {
     impl Clipboard for Fake {
         fn sequence(&mut self) -> u32 {
             self.sequence
+        }
+        fn still_wanted(&mut self) -> bool {
+            self.wanted
         }
         fn copy(&mut self) {
             self.waited = Some(0);
@@ -260,6 +281,17 @@ mod tests {
         assert!(clipboard.gave_up);
         let mut clipboard = Fake::new(2, 0);
         copy_selection(&mut clipboard);
+        assert!(!clipboard.gave_up);
+    }
+
+    /// The person has moved on, and may be holding Ctrl for their own copy:
+    /// the keys that ask for ours would let go of it.
+    #[test]
+    fn a_request_nobody_waits_for_presses_no_keys() {
+        let mut clipboard = Fake::new(2, 0);
+        clipboard.wanted = false;
+        assert_eq!(copy_selection(&mut clipboard), None);
+        assert_eq!(clipboard.waited, None, "asked to copy");
         assert!(!clipboard.gave_up);
     }
 
