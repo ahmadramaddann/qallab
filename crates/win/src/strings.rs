@@ -98,11 +98,15 @@ pub enum Text {
     Saved,
     ShortcutsTab,
     HowToTab,
+    StickyWarning,
+    StickyIsOff,
+    StickyTurnOff,
+    StickyTurnOn,
     OtherLanguage,
 }
 
 #[cfg(test)]
-const TEXTS: [Text; 18] = [
+const TEXTS: [Text; 22] = [
     Text::YouType,
     Text::YouGet,
     Text::Name,
@@ -120,6 +124,10 @@ const TEXTS: [Text; 18] = [
     Text::Saved,
     Text::ShortcutsTab,
     Text::HowToTab,
+    Text::StickyWarning,
+    Text::StickyIsOff,
+    Text::StickyTurnOff,
+    Text::StickyTurnOn,
     Text::OtherLanguage,
 ];
 
@@ -148,6 +156,19 @@ pub fn say(text: Text, lang: Lang) -> &'static str {
         Text::Saved => ("حُفظ.", "Saved."),
         Text::ShortcutsTab => ("اختصاراتي", "Shortcuts"),
         Text::HowToTab => ("كيف أستعمله", "How to use"),
+        Text::StickyWarning => (
+            "ضغط Shift خمس مرات يفتح نافذة «المفاتيح الثابتة» في ويندوز.",
+            "Pressing Shift five times opens the Sticky Keys question in Windows.",
+        ),
+        Text::StickyIsOff => (
+            "أُوقف اختصار Shift في ويندوز.",
+            "The Shift shortcut in Windows is off.",
+        ),
+        Text::StickyTurnOff => (
+            "أوقف اختصار Shift في ويندوز",
+            "Turn off the Shift shortcut in Windows",
+        ),
+        Text::StickyTurnOn => ("أعد اختصار Shift", "Turn the Shift shortcut back on"),
         // The button names the language it switches to.
         Text::OtherLanguage => ("English", "العربية"),
     };
@@ -249,162 +270,6 @@ pub fn try_label(options: &Options, lang: Lang) -> String {
         Lang::Arabic => format!("جرّب هنا: اكتب lvpfh ثم {fix}"),
         Lang::English => format!("Try here: type lvpfh, then {fix}"),
     }
-}
-
-/// The "How to use" page, line by line, naming the keys that are in use.
-pub fn how_to(options: &Options, lang: Lang) -> Vec<String> {
-    let arabic = lang == Lang::Arabic;
-    let (fix, select) = gestures(options.trigger, lang);
-    let pause = combination(options.pause);
-    let mut lines: Vec<String> = Vec::new();
-    let mut section = |title: &str, body: &[String]| {
-        if !lines.is_empty() {
-            lines.push(String::new());
-        }
-        lines.push(format!("■ {title}"));
-        lines.extend(body.iter().map(|line| format!("• {line}")));
-    };
-    if arabic {
-        section(
-            "إصلاح آخر كلمة",
-            &[
-                format!("كتبت واللغة إنجليزية lvpfh وأنت تريد «مرحبا»؟ {fix} فتنقلب وتتبدّل اللغة."),
-                format!("وبالعكس: كتبت واللغة عربية فظهر «اثممخ» بدل hello؟ {fix}."),
-                "إن أردت التراجع فأعد الحركة فورًا.".to_owned(),
-                "افعلها بعد الكتابة مباشرة: النقر والأسهم وEnter تُنسي البرنامج الكلمة.".to_owned(),
-            ],
-        );
-        section(
-            "تحويل نص محدد",
-            &[
-                format!("حدّد النص ثم {select}."),
-                "مثال: حدّد hgsghl ugd;l فيصير «السلام عليكم».".to_owned(),
-            ],
-        );
-        section(
-            "الاختصارات",
-            &[
-                "اكتب =d ثم مسافة فيظهر تاريخ اليوم.".to_owned(),
-                format!("وإن لم ترد ذلك: {fix} فورًا فيعود ما كتبت."),
-                "أضف من تبويب «اختصاراتي»: الاسم sig، والنص «مع خالص التحية»، ثم «أضف». \
-                 بعدها اكتب =sig ثم مسافة."
-                    .to_owned(),
-                "لتعديل اختصار أو حذفه: اختر سطره في الجدول. وللاختصار أكثر من اسم تفصلها فاصلة."
-                    .to_owned(),
-                "{date} تاريخ اليوم و{time} الساعة، ضعهما داخل أي نص. النص سطر واحد.".to_owned(),
-                "يعمل الاسم بأي لغة كانت لوحة المفاتيح.".to_owned(),
-            ],
-        );
-    } else {
-        section(
-            "Fix the last word",
-            &[
-                format!(
-                    "Typed lvpfh with the layout on English, but meant مرحبا? {}. The word \
-                     is rewritten and the layout switches.",
-                    capital(&fix)
-                ),
-                format!(
-                    "The other way: you see اثممخ instead of hello? {}.",
-                    capital(&fix)
-                ),
-                "To undo, do it again at once.".to_owned(),
-                "Do it straight after typing: a click, the arrows or Enter make Qallap forget \
-                 the word."
-                    .to_owned(),
-            ],
-        );
-        section(
-            "Convert selected text",
-            &[
-                format!("Select the text, then {select}."),
-                "Example: select hgsghl ugd;l and it becomes السلام عليكم.".to_owned(),
-            ],
-        );
-        section(
-            "Shortcuts",
-            &[
-                "Type =d then Space, and today's date appears.".to_owned(),
-                format!("Not what you wanted? At once, {fix}, and what you typed comes back."),
-                "Add one on the Shortcuts tab: name sig, text \"Kind regards\", then Add. Now \
-                 type =sig and Space."
-                    .to_owned(),
-                "To change or delete one, choose its row in the table. One shortcut may have \
-                 several names, separated by commas."
-                    .to_owned(),
-                "{date} is today's date and {time} the time; put them in any text. A text is one \
-                 line."
-                    .to_owned(),
-                "A name works whichever layout the keyboard is on.".to_owned(),
-            ],
-        );
-    }
-    if options.clips_max > 0 {
-        let cycle = combination(options.paste.cycle);
-        let add = combination(options.paste.add);
-        let add_line = combination(options.paste.add_line);
-        let kept = options.clips_max;
-        if arabic {
-            section(
-                "لصق ما نسخته سابقًا",
-                &[
-                    "مثال: انسخ الاسم، ثم الرقم، ثم العنوان. وانتقل إلى الخانة المطلوبة.".to_owned(),
-                    format!(
-                        "{cycle}: يلصق آخر ما نسخت (العنوان). أعدها وأنت ممسك بـ Ctrl وAlt فيحلّ الأقدم (الرقم)."
-                    ),
-                    format!("{add}: يضيف الأقدم بعد الملصق، و{add_line}: يضيفه في سطر جديد."),
-                    "Esc مع بقاء Ctrl وAlt: يمحو ما لصقته في هذه المرة.".to_owned(),
-                    format!("يُحفظ آخر {kept} نصًا في الذاكرة فقط، ويزول بإغلاق البرنامج."),
-                ],
-            );
-        } else {
-            section(
-                "Paste earlier copies",
-                &[
-                    "Example: copy a name, then a number, then an address. Go to the field."
-                        .to_owned(),
-                    format!(
-                        "{cycle} pastes the latest copy (the address). Press again, still holding Ctrl and Alt, for the older one (the number)."
-                    ),
-                    format!("{add} adds an older copy after it; {add_line} adds it on a new line."),
-                    "Esc with Ctrl and Alt still held removes what this round pasted.".to_owned(),
-                    format!(
-                        "The last {kept} texts are kept in memory only, gone when Qallap closes."
-                    ),
-                ],
-            );
-        }
-    }
-    if arabic {
-        section(
-            "الإيقاف والأيقونة",
-            &[
-                format!("الإيقاف المؤقت أو الاستئناف: {pause}، أو من قائمة الأيقونة."),
-                "الأيقونة: ق حين تكتب بالعربية، وQ بالإنجليزية، ورمادية عند الإيقاف.".to_owned(),
-                "النقر الأيسر يفتح هذه النافذة، والأيمن يفتح القائمة وفيها «التشغيل مع ويندوز»."
-                    .to_owned(),
-                "لا يعمل في حقول كلمات المرور ولا في نوافذ المدير. أوقفه قبل كتابة كلمة سر في \
-                 نافذة الأوامر."
-                    .to_owned(),
-            ],
-        );
-    } else {
-        section(
-            "Pause and the icon",
-            &[
-                format!("Pause or resume: {pause}, or from the icon's menu."),
-                "The icon shows ق while you type Arabic, Q for English, and is grey when paused."
-                    .to_owned(),
-                "Left click opens this window; right click opens the menu, with \"Start with \
-                 Windows\"."
-                    .to_owned(),
-                "It does nothing in password fields or administrator windows. Pause it before \
-                 typing a password in a terminal."
-                    .to_owned(),
-            ],
-        );
-    }
-    lines
 }
 
 /// The name on a feature's tab.
@@ -619,52 +484,6 @@ mod tests {
             );
             let other = try_label(&f5.options, lang);
             assert!(other.contains("F5") && !other.contains("Shift"), "{other}");
-        }
-    }
-
-    #[test]
-    fn how_to_use_explains_each_thing_with_an_example() {
-        for lang in [Lang::Arabic, Lang::English] {
-            let text = how_to(&Options::default(), lang).join("\n");
-            // In the order the page teaches them.
-            let mut rest = text.as_str();
-            for part in [
-                "lvpfh",
-                "مرحبا",
-                "اثممخ",
-                "hello",
-                "hgsghl ugd;l",
-                "السلام عليكم",
-                "=d",
-                "=sig",
-                "{date}",
-                "Ctrl + Alt + V",
-                "Ctrl + Alt + Shift + V",
-                "Ctrl + Alt + Shift + Enter",
-                "Esc",
-                "Ctrl + Shift + F12",
-            ] {
-                let at = rest.find(part);
-                assert!(at.is_some(), "{lang:?}: {part}");
-                rest = &rest[at.unwrap_or_default()..];
-            }
-        }
-        assert_ne!(
-            how_to(&Options::default(), Lang::Arabic),
-            how_to(&Options::default(), Lang::English)
-        );
-    }
-
-    #[test]
-    fn how_to_use_follows_the_settings() {
-        let (settings, bad) =
-            parse_settings("trigger = f5\npaste-history-size = 0\npause-hotkey = ctrl+alt+p");
-        assert!(bad.is_empty());
-        for lang in [Lang::Arabic, Lang::English] {
-            let text = how_to(&settings.options, lang).join("\n");
-            assert!(text.contains("F5") && text.contains("Ctrl + Alt + P"));
-            assert!(!text.contains("Shift"), "{text}");
-            assert!(!text.contains("Ctrl + Alt + V") && !text.contains("Esc"));
         }
     }
 
