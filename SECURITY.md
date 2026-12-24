@@ -19,3 +19,6 @@ Never include real typed text, passwords or personal data in a report.
 - The portable version has no firewall rule.
 - Converting a selection may copy it for a moment. With Windows cloud clipboard
   on, the program you copied from may sync its own copy.
+- On Ubuntu nothing is copied. A selection is read from what the program reports or,
+  where it reports none, from the primary selection (what a middle click pastes), and
+  only when you ask for a fix. It is not kept.

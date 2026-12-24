@@ -12,7 +12,7 @@ import traceback
 from collections import Counter
 from contextlib import contextmanager
 
-from programs import ALT, CTRL, HERE, LEFT, PROGRAMS, SHIFT, SPACE, SUPER, TAB, end_of
+from programs import ALT, CTRL, END, HERE, KEYS, LEFT, PROGRAMS, SHIFT, SPACE, SUPER, TAB, end_of
 from shell import UUID, Shell
 
 TESTS = {}
@@ -203,6 +203,54 @@ def selected(p):
     p.keys([LEFT, LEFT], hold=[SHIFT])
     p.double_shift()
     unchanged(p, WORD)
+
+
+def fix_selection(p, expected):
+    """Ctrl held through both taps, and still held while the text is replaced."""
+    p.s.js(f"global.q.key({CTRL}, true); global.q.taps({[SHIFT, SHIFT]}); 0")
+    time.sleep(0.8)
+    p.s.js(f"global.q.key({CTRL}, false); 0")
+    equal(p.result(expected), expected)
+
+
+@test
+def selection_all(p):
+    # Firefox says nothing of Ctrl+A, neither to GNOME nor in PRIMARY.
+    expected = WORD if type(p).__name__ == "Firefox" else FIXED
+    for _ in range(5):
+        p.reset()
+        p.type(WORD)
+        equal(p.result(WORD), WORD)
+        p.keys([KEYS["a"]], hold=[CTRL])
+        time.sleep(0.5)
+        fix_selection(p, expected)
+        equal(p.state()["source"], "ara" if expected == FIXED else "us")
+
+
+@test
+def selection_part(p):
+    p.reset()
+    p.type(f"123 {WORD}")
+    equal(p.result(f"123 {WORD}"), f"123 {WORD}")
+    p.keys([LEFT] * len(WORD), hold=[SHIFT])
+    time.sleep(0.2)
+    fix_selection(p, f"123 {FIXED}")
+
+
+@test
+def selection_dropped(p):
+    """A selection given up with an arrow is not converted afterwards."""
+    p.reset()
+    p.type(WORD)
+    equal(p.result(WORD), WORD)
+    p.keys([LEFT] * len(WORD), hold=[SHIFT])
+    time.sleep(0.2)
+    p.keys([END])
+    time.sleep(0.2)
+    p.s.js(f"global.q.key({CTRL}, true); global.q.taps({[SHIFT, SHIFT]}); 0")
+    time.sleep(0.6)
+    p.s.js(f"global.q.key({CTRL}, false); 0")
+    equal(p.result(WORD), WORD)
 
 
 @test

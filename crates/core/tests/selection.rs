@@ -4,7 +4,6 @@ use common::{AR, Desk, US};
 use qallap_core::engine::{Action, Field};
 
 const CTRL: u16 = 0x1D;
-const SHIFT: u16 = 0x2A;
 const V: u16 = 0x2F;
 
 fn asked(d: &Desk) -> usize {
@@ -21,36 +20,24 @@ fn select_and_fix(d: &mut Desk, selected: &str) {
     d.ctrl_double_shift();
 }
 
+/// At the second tap, without waiting for the person to let go of Ctrl.
 #[test]
-fn waits_for_ctrl_release() {
+fn asks_while_ctrl_is_still_held() {
     let mut d = Desk::new();
     d.down(CTRL);
     d.double_shift();
-    assert_eq!(asked(&d), 0, "Ctrl is still down");
-    d.up(CTRL);
     assert_eq!(asked(&d), 1);
+    d.up(CTRL);
+    assert_eq!(asked(&d), 1, "once only");
 }
 
 #[test]
-fn waits_for_shift_release_too() {
-    let mut d = Desk::new();
-    d.down(CTRL);
-    d.double_shift();
-    d.down(SHIFT);
-    d.up(CTRL);
-    assert_eq!(asked(&d), 0, "Shift is still down");
-    d.up(SHIFT);
-    assert_eq!(asked(&d), 1);
-}
-
-#[test]
-fn typing_while_waiting_cancels() {
+fn a_key_pressed_before_the_answer_cancels() {
     let mut d = Desk::new();
     d.down(CTRL);
     d.double_shift();
     d.press(V);
-    d.up(CTRL);
-    assert_eq!(asked(&d), 0);
+    assert_eq!(d.engine.selection("hello"), None);
 }
 
 #[test]

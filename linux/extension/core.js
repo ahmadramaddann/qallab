@@ -15,6 +15,7 @@ export class Core {
         const module = new WebAssembly.Module(bytes);
         this._wasm = new WebAssembly.Instance(module, {}).exports;
         this._decoder = new TextDecoder();
+        this._encoder = new TextEncoder();
         if (!this._wasm.qallap_new(layoutNumber(a), layoutNumber(b)))
             throw new Error('unknown layouts');
     }
@@ -47,6 +48,16 @@ export class Core {
 
     abandon(ticket, ms) {
         this._wasm.qallap_abandon(ticket, ms);
+        return this._job();
+    }
+
+    /** The text selected when job `ticket` asked for it, or nothing. */
+    selection(ticket, text, ms) {
+        const bytes = this._encoder.encode(text);
+        const at = this._wasm.qallap_text(bytes.length);
+        // A new view each time: the memory moves when it grows.
+        new Uint8Array(this._wasm.memory.buffer, at, bytes.length).set(bytes);
+        this._wasm.qallap_selection(ticket, ms);
         return this._job();
     }
 
@@ -94,6 +105,8 @@ export class Core {
             return {kind: 'paused', paused: word(2) === 1};
         case 4:
             return {kind: 'commit', text: text(12, word(2))};
+        case 5:
+            return {kind: 'select', ticket};
         default:
             throw new Error('unknown job');
         }

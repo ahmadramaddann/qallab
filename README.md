@@ -61,7 +61,7 @@ d, date = {date}
 
 ### على أوبونتو (مرحلة أولى للتجربة)
 
-إضافة لسطح مكتب GNOME 50 على أوبونتو 26.04 (Wayland). فيها الآن: تحويل آخر كلمة بضغط Shift مرتين، وإرجاعها، والإيقاف المؤقت من الأيقونة أو بـ Ctrl + Shift + F12. أما الاختصارات وتحويل التحديد وسجل اللصق والنافذة فلم تُضَف بعد.
+إضافة لسطح مكتب GNOME 50 على أوبونتو 26.04 (Wayland). فيها الآن: تحويل آخر كلمة بضغط Shift مرتين، وإرجاعها، وتحويل النص المحدد بـ Ctrl مع Shift مرتين، والإيقاف المؤقت من الأيقونة أو بـ Ctrl + Shift + F12. أما الاختصارات وسجل اللصق والنافذة فلم تُضَف بعد.
 
 1. إن كنت تستعمل `gswitch` فأوقفه أولًا، فلا يعمل الاثنان معًا.
 2. ثبّت الملف: `gnome-extensions install qallap@ahmadramaddann.github.io.zip`
@@ -74,7 +74,8 @@ d, date = {date}
 - عند أي خطأ تتوقف وحدها وتبقى لوحة المفاتيح سليمة، وتبهت الأيقونة.
 - بعض البرامج لا تخبر أن الحقل سري، وكذلك كلمة المرور في الطرفية: **أوقفها مؤقتًا** هناك.
 - إن انتقلت إلى نافذة أو حقل آخر أثناء التحويل ضاعت الكلمة، ولا تُكتب في مكان آخر أبدًا.
-- في الطرفية تبقى الكلمة التي فيها حركات (تشكيل) كما هي.
+- في الطرفية تبقى الكلمة التي فيها حركات (تشكيل) كما هي، ولا يُحوَّل فيها تحديد.
+- **تحديد النص في Firefox** يكون بالفأرة أو بـ Shift مع الأسهم؛ أما Ctrl + A فلا يخبر Firefox النظامَ به. وإن حددت ثم ضغطت مفتاحًا آخر (كنسخ Ctrl + C) فحدد من جديد.
 - مفتاح الإيقاف Ctrl + Shift + F12 يعمل والمؤشر في مكان كتابة؛ وفي غيره استعمل الأيقونة.
 - لا تعمل في برامج X11 القديمة. ويتأخر الإصلاح في LibreOffice نحو نصف ثانية.
 - الإضافة جزء من GNOME نفسه، فلا يمكن تخصيصها بقاعدة جدار حماية؛ وبدلًا من ذلك يفشل بناؤها إن استعملت الشبكة أو شغّلت برنامجًا آخر.
@@ -166,8 +167,9 @@ Ideas: [`suggestions/common.txt`](suggestions/common.txt).
 ### On Ubuntu (a first stage, to try)
 
 An extension for GNOME 50 on Ubuntu 26.04 (Wayland). It fixes the last word with a double
-Shift, puts it back, and pauses from its icon or with Ctrl + Shift + F12. Shortcuts,
-selections, paste history and the window are not in it yet.
+Shift, puts it back, converts the selection with Ctrl + double Shift, and pauses from its
+icon or with Ctrl + Shift + F12. Shortcuts, paste history and the window are not in it
+yet.
 
 1. If you use `gswitch`, stop it first: the two cannot work together.
 2. `gnome-extensions install qallap@ahmadramaddann.github.io.zip`
@@ -184,7 +186,10 @@ Arabic and English (US or UK) must both be in your keyboard settings. To remove 
   detected: pause it there.
 - If you move to another window or field while a fix is being made, the word is lost. It
   is never typed somewhere else.
-- In a terminal, a word typed with Arabic vowel marks is left as it is.
+- In a terminal, a word typed with Arabic vowel marks is left as it is, and a selection
+  is not converted.
+- In Firefox, select with the mouse or Shift + arrows: it tells the system nothing of
+  Ctrl + A. If you press another key after selecting (even Ctrl + C), select again.
 - Ctrl + Shift + F12 works while the cursor is in a text field; elsewhere use the icon.
 - It does not work in old X11 programs. In LibreOffice a fix takes about half a second.
 - An extension is part of GNOME itself, so no firewall rule can be made for it alone.

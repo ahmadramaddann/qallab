@@ -80,7 +80,7 @@ impl Sim {
         let Some(j) = j else { return };
         self.log.push(format!("   job {} {:?}", j.ticket, j.work));
         match j.work {
-            Work::Lookup | Work::ReadSelection => self.worker.push_back((j, self.window)),
+            Work::Lookup | Work::ReadSelection(_) => self.worker.push_back((j, self.window)),
             Work::Paused(_) => {}
             _ => self.typist.push_back((j, self.window)),
         }
@@ -227,6 +227,9 @@ impl Sim {
         let Some((j, _)) = self.worker.pop_front() else {
             return;
         };
+        if let Work::ReadSelection(lift) = &j.work {
+            self.steps.extend(lift.iter().copied().map(Step::Lift));
+        }
         let n = match j.work {
             Work::Lookup => {
                 self.s

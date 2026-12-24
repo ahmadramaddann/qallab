@@ -2,6 +2,14 @@
 
 All notable changes to Qallab are listed here.
 
+## [0.3.1] - pre-release
+
+- **Windows:** Ctrl with a double Shift converts the selection at the second tap,
+  without waiting for you to let go of Ctrl.
+- **Ubuntu:** Ctrl with a double Shift now converts the selected text, the same way.
+  In Firefox, select with the mouse or with Shift and the arrows: it tells the
+  system nothing of a selection made with Ctrl + A.
+
 ## [0.3.0] - pre-release
 
 - **Ubuntu 26.04 (GNOME 50, Wayland), first stage:** a GNOME extension that fixes

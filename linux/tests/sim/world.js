@@ -28,24 +28,44 @@ export class Signals {
     disconnect(id) {
         this.handlers.delete(id);
     }
-    emit(name) {
+    emit(name, ...args) {
         for (const [n, f] of [...this.handlers.values()]) {
             if (n === name)
-                f();
+                f(this, ...args);
         }
     }
 }
 
 export class Field {
-    constructor({erase = 'char', reports = true, delay = 5, purpose = 0, hints = 0} = {}) {
-        Object.assign(this, {erase, reports, delay, purpose, hints});
+    constructor({erase = 'char', reports = true, selections = true, delay = 5, purpose = 0, hints = 0} = {}) {
+        Object.assign(this, {erase, reports, selections, delay, purpose, hints});
         this.chars = [];
         this.cursor = 0;
+        this.anchor = null; // the other end of a selection
     }
     get text() {
         return this.chars.join('');
     }
+    select(from, to) {
+        this.anchor = from;
+        this.cursor = to;
+    }
+    get selected() {
+        const [from, to] = [this.anchor ?? this.cursor, this.cursor].sort((a, b) => a - b);
+        return this.chars.slice(from, to).join('');
+    }
+    /** Typing or erasing with a selection removes it. Returns whether it did. */
+    remove() {
+        if (this.anchor === null || this.anchor === this.cursor)
+            return false;
+        const [from, to] = [this.anchor, this.cursor].sort((a, b) => a - b);
+        this.chars.splice(from, to - from);
+        this.cursor = from;
+        this.anchor = null;
+        return true;
+    }
     insert(text) {
+        this.remove();
         const chars = [...text];
         this.chars.splice(this.cursor, 0, ...chars);
         this.cursor += chars.length;
@@ -76,6 +96,7 @@ export class World {
     field = null;
     counts = new Map(); // presses of each key, across all devices
     stuck = new Set(); // keys the program believes are down
+    primary = null;
 
     constructor() {
         const world = this;
@@ -117,6 +138,8 @@ export class World {
         }
         this.im = new InputMethod();
         this.display = new Signals();
+        this.selection = new Signals();
+        this.display.get_selection = () => this.selection;
         this.keymap = new Signals();
         this.sources = new Signals();
         this.sources.inputSources = {};
@@ -167,10 +190,11 @@ export class World {
             if (down ? after !== 1 : after !== 0 || before === 0)
                 return;
             const shift = code !== SHIFT && (this.counts.get(SHIFT) ?? 0) > 0;
+            const ctrl = code !== 29 && (this.counts.get(29) ?? 0) > 0;
             const event = {
                 get_key_code: () => code + 8,
                 type: () => down ? PRESS : RELEASE,
-                get_state: () => shift ? 1 : 0,
+                get_state: () => (shift ? 1 : 0) | (ctrl ? 4 : 0),
                 copy: () => event,
             };
             if (!this.field || !this.im.vfunc_filter_key_event(event))
@@ -186,6 +210,9 @@ export class World {
             return;
         }
         this.stuck.add(code);
+        // Ctrl with a letter is a shortcut, not text.
+        if (code === 29 || event.get_state() & 4)
+            return;
         if (!this.field)
             return;
         if (code === BACKSPACE) {
@@ -208,7 +235,7 @@ export class World {
             if (this.field !== field)
                 return;
             // As it is when the report is made.
-            this.im.around = [field.text, field.cursor, field.cursor];
+            this.im.around = [field.text, field.cursor, field.selections ? field.anchor ?? field.cursor : field.cursor];
             this.im.emit('surrounding-text-set');
         });
     }
@@ -228,6 +255,14 @@ export class World {
         this.im._purpose = {8: 8, 12: 10}[field?.purpose] ?? 0;
         this.im._hints = field?.hints === 64 ? 1 << 12 : 0;
         this.display.emit('notify::focus-window');
+        this.report();
+    }
+
+    /** The person selects text, and the program puts it in PRIMARY. */
+    select(from, to) {
+        this.field.select(from, to);
+        this.primary = this.field.selected;
+        this.selection.emit('owner-changed', 0);
         this.report();
     }
 
@@ -304,6 +339,12 @@ export class World {
                 },
                 source_remove: timer => world.cancel(timer.seq),
             },
+            St: {
+                ClipboardType: {PRIMARY: 0},
+                Clipboard: {get_default: () => ({
+                    get_text: (_type, done) => world.at(5, () => done(null, world.primary)),
+                })},
+            },
             InjectionManager: class {
                 undo = [];
                 overrideMethod(object, name, make) {
@@ -327,6 +368,7 @@ export class World {
 
     get global() {
         return {display: this.display, get_pointer: () =>
-            [0, 0, (this.counts.get(SHIFT) ?? 0) > 0 ? 1 : 0]};
+            [0, 0, ((this.counts.get(SHIFT) ?? 0) > 0 ? 1 : 0) |
+                ((this.counts.get(29) ?? 0) > 0 ? 4 : 0)]};
     }
 }

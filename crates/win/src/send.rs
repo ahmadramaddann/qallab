@@ -89,9 +89,7 @@ pub fn plan_mask() -> [Out; 2] {
 pub fn plan_paste(lift: &[KeyInput], replacement: &Replacement) -> Vec<Vec<Out>> {
     let mut pieces = Vec::new();
     if !lift.is_empty() {
-        let mut first = plan_mask().to_vec();
-        first.extend(plan_replay(lift));
-        pieces.push(first);
+        pieces.push(plan_lift(lift));
     }
     // Each step is one Backspace or one character, so none is split.
     let steps: Vec<Option<char>> = std::iter::repeat_n(None, replacement.erase)
@@ -108,6 +106,16 @@ pub fn plan_paste(lift: &[KeyInput], replacement: &Replacement) -> Vec<Vec<Out>>
         out
     }));
     pieces
+}
+
+/// Lets go of held keys, with a key in front so that no menu opens.
+pub fn plan_lift(lift: &[KeyInput]) -> Vec<Out> {
+    if lift.is_empty() {
+        return Vec::new();
+    }
+    let mut out = plan_mask().to_vec();
+    out.extend(plan_replay(lift));
+    out
 }
 
 /// The held keys, to be sent as they were pressed.

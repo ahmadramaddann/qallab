@@ -39,6 +39,8 @@ pub enum WorkerJob {
         ticket: u64,
         /// The window that had the keyboard when the selection was asked for.
         window: isize,
+        /// Held keys to let go of before copying.
+        lift: Vec<KeyInput>,
     },
 }
 
@@ -74,7 +76,7 @@ pub fn typist(jobs: Receiver<TypistJob>, hook: HookSender, live: Arc<AtomicU64>)
                 hook.send(ToHook::Done { ticket });
             }
             Work::Mask => send::send(&send::plan_mask(), send::TAG_OWN),
-            Work::Lookup | Work::ReadSelection | Work::Paused(_) => {}
+            Work::Lookup | Work::ReadSelection(_) | Work::Paused(_) => {}
         }
     }
 }
@@ -173,7 +175,13 @@ pub fn worker(
                     now: local_time(),
                 });
             }
-            WorkerJob::ReadSelection { ticket, window } => {
+            WorkerJob::ReadSelection {
+                ticket,
+                window,
+                lift,
+            } => {
+                // Sent even when out of date: the session counts them as up.
+                send::send(&send::plan_lift(&lift), send::TAG_OWN);
                 let still_wanted =
                     || live.load(Ordering::SeqCst) == ticket && util::foreground() == window;
                 let text = selection::read_selection(still_wanted).unwrap_or_default();

@@ -2,6 +2,7 @@
 // asks for. Nothing is decided here. docs/ARCHITECTURE.md follows one fix.
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
+import St from 'gi://St';
 
 import {InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -32,6 +33,10 @@ const MODIFIERS = [
 ];
 const RIGHT_ALT = 100;
 const CAPS_LOCK = 58;
+// Keys that leave a selection as it is.
+const KEEPS_SELECTION = [CAPS_LOCK, RIGHT_ALT, ...MODIFIERS.flatMap(([codes]) => codes)];
+// Meta.SelectionType.SELECTION_PRIMARY: what was last selected anywhere.
+const PRIMARY = 0;
 
 const {PASSWORD, TERMINAL} = Clutter.InputContentPurpose;
 const SECRET = Clutter.InputContentHintFlags.HIDDEN_TEXT |
@@ -44,11 +49,14 @@ const WORD_SHOWN = 150; // for IBus, and then the program to report the word
 const WORD_GONE = 470; // and then to report it erased, counted from the start
 const WORD_GONE_HOLDING = 320; // the same when keys are held: core gives up at 350
 const NO_REPORT = 50; // in programs that report nothing
+const PRIMARY_READ = 150; // for the program to hand over its selection
 const LAYOUT = 100; // for GNOME to change layout
 const KEYS_SHOWN = 300; // for held keys to appear before text typed for one
 
 // Long texts are reported in part, so only this much is compared.
 const COMPARED = 200;
+// A report of this many bytes may have been cut to fit, at 4000.
+const CUT = 3000;
 
 const now = () => GLib.get_monotonic_time() / 1000;
 
@@ -87,6 +95,8 @@ export class Hook {
         this._replay = null; // the replay in progress
         this._reports = 0; // times a program has reported its text
         this._typed = null; // our last text and the report before it, until a key follows
+        this._picked = null; // the selection core is converting, and from where
+        this._fresh = false; // PRIMARY holds what is selected here and now
         this.stats = {confirmed: 0, late: 0, blind: 0, refused: 0, abandoned: 0};
     }
 
@@ -126,7 +136,12 @@ export class Hook {
             this._reports++;
             this._wake();
         });
+        this._connect(global.display.get_selection(), 'owner-changed', (_, type) => {
+            if (type === PRIMARY)
+                this._fresh = true;
+        });
         this._connect(global.display, 'notify::focus-window', () => {
+            this._fresh = false;
             this._forsake();
             this._interrupt();
         });
@@ -176,7 +191,8 @@ export class Hook {
     }
 
     _connect(object, signal, callback) {
-        this._signals.push([object, object.connect(signal, () => this._guard(callback))]);
+        this._signals.push([object,
+            object.connect(signal, (...args) => this._guard(() => callback(...args)))]);
     }
 
     /** Runs f. Any error at all stops Qallap, and the keyboard stays usable. */
@@ -202,6 +218,10 @@ export class Hook {
     /** Sends an event on its way, through IBus as GNOME does. */
     _pass(event) {
         const im = Main.inputMethod;
+        // The program gets the key, which may change or drop the selection.
+        if (event.type() === Clutter.EventType.KEY_PRESS &&
+            !KEEPS_SELECTION.includes(event.get_key_code() - 8))
+            this._fresh = false;
         const waiting = this._filterOriginal.call(im, event);
         if (waiting)
             this._pending++;
@@ -317,6 +337,7 @@ export class Hook {
 
     /** A click or touch: the cursor may be anywhere now. */
     _reset() {
+        this._fresh = false;
         // A word being erased still gets its new text.
         if (!this._owed)
             this._interrupt();
@@ -358,6 +379,8 @@ export class Hook {
             this._onPaused(job.paused);
         else if (job.kind === 'replace')
             this._replace(job).catch(error => this._fail(error));
+        else if (job.kind === 'select')
+            this._select(job).catch(error => this._fail(error));
         else if (job.kind === 'replay') {
             // Core may have given a fix up; its text goes before these keys.
             this._pay();
@@ -466,7 +489,83 @@ export class Hook {
             this._switchLayout(owed.layout);
     }
 
+    /** Gives core the selected text. */
+    async _select(job) {
+        const live = () => this._on && this._core.live() === job.ticket;
+        // Every key still in IBus reaches the program first.
+        const ready = await this._until(() => this._pending === 0, WORD_SHOWN, live);
+        if (!live())
+            return;
+        const im = Main.inputMethod;
+        let picked = null;
+        if (ready && im.currentFocus && !im.hasPreedit()) {
+            const reported = this._selection();
+            if (reported !== '')
+                picked = {text: reported, reported: true};
+            // Firefox reports no selection, and GTK not after Ctrl+A.
+            else if (this._fresh)
+                picked = {text: await this._primary(live), reported: false};
+        }
+        if (!live())
+            return;
+        this._picked = picked;
+        this._run(this._core.selection(job.ticket, picked?.text ?? '', now()));
+    }
+
+    /**
+     * The selected text as the program reports it, or nothing if there is none,
+     * it does not say, or only a part of it may have been reported.
+     */
+    _selection() {
+        const [text, cursor, anchor] = Main.inputMethod.getSurroundingText();
+        if (text === null || cursor === anchor)
+            return '';
+        const chars = [...text];
+        const from = Math.min(cursor, anchor);
+        const to = Math.max(cursor, anchor);
+        if ((from <= 0 || to >= chars.length) && new TextEncoder().encode(text).length > CUT)
+            return '';
+        return chars.slice(from, to).join('');
+    }
+
+    /** The text in PRIMARY, or nothing if it does not come in time. */
+    async _primary(live) {
+        let text = null;
+        St.Clipboard.get_default().get_text(St.ClipboardType.PRIMARY, (_, got) => {
+            text = got ?? '';
+            this._wake();
+        });
+        await this._until(() => text !== null, PRIMARY_READ, live);
+        return text ?? '';
+    }
+
+    /** Types over the selection. Nothing is erased, so held keys do no harm. */
+    async _typeOver(job) {
+        const im = Main.inputMethod;
+        const picked = this._picked;
+        this._picked = null;
+        // It must still be what is selected.
+        const same = picked?.reported ? this._selection() === picked.text : this._fresh;
+        if (!im.currentFocus || im.hasPreedit() || !same) {
+            this.stats.refused++;
+            this._run(this._core.abandon(job.ticket, now()));
+            return;
+        }
+        this._typed = null;
+        this._fresh = false;
+        im.commit(job.text);
+        if (job.layout !== 0 && job.layout !== this._layout())
+            this._switchLayout(job.layout);
+        if (this._layoutChange)
+            await this._layoutChange;
+        if (this._on && this._core.live() === job.ticket)
+            this._run(this._core.done(job.ticket, now()));
+    }
+
     async _replace(job) {
+        // Only a selection is replaced without erasing.
+        if (job.erase === 0)
+            return this._typeOver(job);
         const im = Main.inputMethod;
         const start = now();
         const live = () => this._on && this._core.live() === job.ticket;

@@ -36,7 +36,7 @@ const lazy = name => new Proxy(function () {}, {
     apply: (_, __, args) => current[name](...args),
     construct: (_, args) => new current[name](...args),
 });
-globalThis.stubs = Object.fromEntries(['Clutter', 'GLib', 'InjectionManager', 'Main',
+globalThis.stubs = Object.fromEntries(['Clutter', 'GLib', 'St', 'InjectionManager', 'Main',
     'getInputSourceManager', 'getKeyboardManager', 'Icon', 'Extension']
     .map(name => [name, lazy(name)]));
 globalThis.stubs.Extension = class {
@@ -119,6 +119,124 @@ const cases = {
         await typed(field);
         await fixed(field);
         equal(field.text, 'مرحبا');
+    },
+
+    async selection_while_ctrl_is_held() {
+        const field = start();
+        await typed(field, [...WORD, 57, ...WORD]);
+        world.select(0, 5);
+        await world.run(50);
+        world.key(29, true);
+        await world.gesture();
+        await world.run();
+        equal(field.text, 'مرحبا lvpfh');
+        equal(world.sources.currentSource.id, 'ara', 'the layout');
+        world.key(29, false);
+        await world.run();
+        equal([...world.stuck].join(), '', 'no key left down');
+    },
+    async selection_made_backwards() {
+        const field = start();
+        await typed(field);
+        world.select(5, 0);
+        await world.run(50);
+        world.key(29, true);
+        await world.gesture();
+        world.key(29, false);
+        await world.run();
+        equal(field.text, 'مرحبا');
+    },
+    async nothing_selected() {
+        const field = start();
+        await typed(field);
+        world.key(29, true);
+        await world.gesture();
+        world.key(29, false);
+        await world.run();
+        equal(field.text, 'lvpfh');
+        // The keyboard is free again.
+        await typed(field, [30]);
+        equal(field.text, 'lvpfha');
+    },
+    async selection_in_a_terminal() {
+        const field = start(new Field({purpose: 12}));
+        await typed(field);
+        world.select(0, 5);
+        await world.run(50);
+        world.key(29, true);
+        await world.gesture();
+        world.key(29, false);
+        await world.run();
+        equal(field.text, 'lvpfh');
+    },
+    async typing_during_a_selection_fix() {
+        const field = start();
+        await typed(field);
+        world.select(0, 5);
+        await world.run(50);
+        world.key(29, true);
+        await world.gesture();
+        world.key(29, false);
+        world.key(30, true);
+        world.key(30, false);
+        await world.run();
+        // The new letter comes after the converted text, never before it.
+        equal(field.text, 'مرحباش');
+    },
+    async selection_in_a_long_text() {
+        const field = start();
+        await typed(field);
+        field.insert('a'.repeat(4000));
+        world.select(0, 100);
+        await world.run(50);
+        const before = field.text;
+        world.key(29, true);
+        await world.gesture();
+        world.key(29, false);
+        await world.run();
+        // A cut report is not trusted: PRIMARY holds the whole selection.
+        equal(field.text.slice(0, 6), 'مرحباش', 'the start');
+        equal(field.text.length, before.length, 'nothing lost');
+    },
+
+    async selection_the_program_does_not_report() {
+        const field = start(new Field({selections: false}));
+        await typed(field);
+        world.select(0, 5);
+        await world.run(50);
+        world.key(29, true);
+        await world.gesture();
+        await world.run();
+        world.key(29, false);
+        equal(field.text, 'مرحبا');
+    },
+    async old_primary_is_left_alone() {
+        const field = start(new Field({selections: false}));
+        await typed(field);
+        world.select(0, 5);
+        await world.run(50);
+        field.anchor = null;
+        await typed(field, [30]); // typing drops the selection
+        const before = field.text;
+        world.key(29, true);
+        await world.gesture();
+        world.key(29, false);
+        await world.run();
+        equal(field.text, before);
+    },
+    async primary_after_a_click_is_left_alone() {
+        const field = start(new Field({selections: false}));
+        await typed(field);
+        world.select(0, 5);
+        await world.run(50);
+        field.anchor = null;
+        world.click(5);
+        await world.run(50);
+        world.key(29, true);
+        await world.gesture();
+        world.key(29, false);
+        await world.run();
+        equal(field.text, 'lvpfh');
     },
 
     // LIN-1
