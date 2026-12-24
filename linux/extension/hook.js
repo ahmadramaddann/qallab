@@ -72,9 +72,13 @@ export class Hook {
             has(Clutter.get_default_backend().get_default_seat(), 'create_virtual_device');
     }
 
-    /** onPaused(paused) and onError() are called at most once per event. */
-    constructor(core, {onPaused, onError}) {
+    /**
+     * onPaused(paused) and onError() are called at most once per event.
+     * lookUp() gives the shortcuts file and the local time.
+     */
+    constructor(core, {onPaused, onError, lookUp}) {
         this._core = core;
+        this._lookUp = lookUp;
         this._onPaused = onPaused;
         this._onError = onError;
         this._on = false;
@@ -379,7 +383,11 @@ export class Hook {
             this._onPaused(job.paused);
         else if (job.kind === 'replace')
             this._replace(job).catch(error => this._fail(error));
-        else if (job.kind === 'select')
+        else if (job.kind === 'lookup') {
+            // Answered at once: nothing is erased before the answer.
+            const {text, time} = this._lookUp();
+            this._run(this._core.lookup(job.ticket, text, time, now()));
+        } else if (job.kind === 'select')
             this._select(job).catch(error => this._fail(error));
         else if (job.kind === 'replay') {
             // Core may have given a fix up; its text goes before these keys.
