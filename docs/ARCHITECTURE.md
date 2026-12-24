@@ -1,10 +1,13 @@
 # How Qallap is put together
 
-Two crates. Every **decision** is in `core`; every **Windows call** is in `win`.
+Every **decision** is in `core`; every **Windows call** is in `win`, every **GNOME call**
+in `linux/extension`.
 
 ```
 crates/core   no dependencies, no unsafe, tested on any computer
 crates/win    hooks, sending keys, layouts, focus, clipboard, tray
+crates/wasm   core's Session as WebAssembly: plain functions of numbers
+linux         the GNOME extension, its build and its tests
 ```
 
 ## core
@@ -42,14 +45,17 @@ changed it.
 2. The second Shift release completes the gesture. The gate closes and a
    `Replace` job goes to the typist. Keys typed from now are held.
 3. The typist checks the job is still wanted (same ticket, same window, in time),
-   sends Backspaces and the new text in one batch, and switches layout.
+   sends Backspaces and the new text in pieces of 100 characters (a word is one
+   piece), and switches layout.
 4. It reports done. Held keys are sent on, through the hook again, so the engine
    sees them. When none are left the gate opens.
 
-For a fix or a shortcut the gate never holds longer than 500 ms. If keys are still held after 350 ms the
-job is given up and they are sent on while the gate is still closed, so newer
-keys queue behind them. A click or change of window cancels the job and releases
-the keys.
+For a fix or a shortcut of up to 100 characters the gate never holds longer
+than 500 ms. A longer text gets 3 ms more for each character, and a click or a
+change of window stops it between two pieces. If keys are still held 150 ms
+before the limit, the job is given up and they are sent on while the gate is
+still closed, so newer keys queue behind them. A click or change of window
+cancels the job and releases the keys.
 
 ## One paste
 
@@ -64,6 +70,36 @@ A paste key is pressed while Ctrl and Alt are held, and a pasted item can be lon
 - Keys wait for the whole item: 500 ms plus 3 ms a character. One round of pasting
   is at most 10,000 characters, so the worst wait is about 30 seconds, and a click
   ends it at once.
+
+## On GNOME
+
+The extension replaces `vfunc_filter_key_event` of GNOME's input method, so it sees
+each key before IBus and the program do. `hook.js` gives the key to `core` through
+`core.js`, and carries out the job that comes back; the form of a job is in
+`crates/wasm/src/door.rs`. One fix:
+
+1. Wait until IBus has answered every earlier key, then until the program reports
+   the word before the cursor. If it does not, nothing is done. A click or touch in
+   the focused window also reaches the hook, as `vfunc_reset`, and forgets the word:
+   terminals report nothing to compare with.
+2. Send Backspaces, and wait until the program reports the word gone. Text typed
+   sooner can land among the letters still being erased.
+3. Once Backspaces are sent the new text is owed, and `_pay` types it: when the word is
+   gone, or before anything that ends the wait, such as `core` letting the held keys go,
+   a pause or an error. If the focus leaves, the text is dropped: Mutter has already let
+   go of the field, so it would reach another one or none. LibreOffice never reports the
+   erasing, so there it always takes that long. Terminals report nothing at all, and get
+   50 ms. GTK may remove a space together with a vowel mark; the space is typed again.
+4. Change the layout and wait for GNOME to say it has, then send on the held keys,
+   through IBus again.
+
+Firefox does not report text that Qallap typed, nor a report equal to the last one.
+Undo there compares with the report from before, and waits for the full time.
+
+Any exception, from JavaScript or a trap in the WebAssembly, removes the hook and
+sends on the held keys. `linux/check-modules.sh` allows only a short list of modules.
+`crates/wasm/src/tables.rs` is written by `linux/gen_tables.py` from Ubuntu's keyboard
+data.
 
 ## Safety rules built into the code
 

@@ -1,0 +1,102 @@
+//! `core`'s [`Session`](qallap_core::session::Session) behind plain functions
+//! that take and return numbers, for the GNOME extension to call.
+//!
+//! Every function that can lead to a job empties the buffer first and leaves at
+//! most one job in it; `door.rs` describes its form. Times are in milliseconds.
+
+use std::cell::RefCell;
+
+use door::Door;
+
+mod door;
+mod keymap;
+mod tables;
+
+thread_local! {
+    static DOOR: RefCell<Option<Door>> = const { RefCell::new(None) };
+}
+
+/// Runs `f` on the door. Without one this panics, which JavaScript sees as an
+/// error and stops.
+fn with<T>(f: impl FnOnce(&mut Door) -> T) -> T {
+    DOOR.with_borrow_mut(|door| f(door.as_mut().expect("qallap_new was not called")))
+}
+
+/// Starts again with this pair of layouts. Returns 0 if they cannot be used.
+#[unsafe(no_mangle)]
+pub extern "C" fn qallap_new(a: u32, b: u32) -> u32 {
+    let door = Door::new(a, b);
+    let made = door.is_some();
+    DOOR.set(door);
+    made.into()
+}
+
+/// Returns 0 to pass the key on, 1 to hold it, 2 to type the job's text instead.
+#[unsafe(no_mangle)]
+pub extern "C" fn qallap_key(
+    code: u32,
+    down: u32,
+    caps: u32,
+    ms: f64,
+    origin: u32,
+    layout: u32,
+) -> u32 {
+    with(|door| door.key(code, down != 0, caps != 0, ms, origin, layout))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn qallap_field(kind: u32) {
+    with(|door| door.field(kind));
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn qallap_interrupt(ms: f64) {
+    with(|door| door.interrupt(ms));
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn qallap_tick(ms: f64) {
+    with(|door| door.tick(ms));
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn qallap_done(ticket: u32, ms: f64) {
+    with(|door| door.done(ticket, ms));
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn qallap_abandon(ticket: u32, ms: f64) {
+    with(|door| door.abandon(ticket, ms));
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn qallap_release_all() {
+    with(Door::release_all);
+}
+
+/// Returns 1 if now paused.
+#[unsafe(no_mangle)]
+pub extern "C" fn qallap_toggle_pause(ms: f64) -> u32 {
+    with(|door| door.toggle_pause(ms)).into()
+}
+
+/// The ticket of the only job still allowed to type.
+#[unsafe(no_mangle)]
+pub extern "C" fn qallap_live() -> u32 {
+    with(|door| door.live())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn qallap_busy() -> u32 {
+    with(|door| door.busy()).into()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn qallap_out() -> *const u8 {
+    with(|door| door.out().as_ptr())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn qallap_out_len() -> usize {
+    with(|door| door.out().len())
+}

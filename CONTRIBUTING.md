@@ -22,7 +22,8 @@ cargo clippy --target x86_64-pc-windows-gnu --all-targets -- -D warnings
 ```
 
 Put every decision in `crates/core`, which has no dependencies and can be tested
-anywhere. `crates/win` only connects those decisions to Windows. Write the failing
+anywhere. `crates/win` and `linux/extension` only connect those decisions to Windows
+and GNOME. Write the failing
 test first. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and
 [docs/testing.md](docs/testing.md).
 

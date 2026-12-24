@@ -22,6 +22,12 @@ pub enum Tab {
     HowTo,
 }
 
+/// Whether the pictures should be moving: only on the page that shows them,
+/// with the window on screen and Windows' animation effects on.
+pub fn animates(tab: Tab, minimized: bool, effects_on: bool) -> bool {
+    tab == Tab::HowTo && !minimized && effects_on
+}
+
 /// Whether what is in the name box still names the shortcut with these names,
 /// so that Enter may save over it.
 pub fn keeps_a_name(names: &[String], typed: &str) -> bool {
@@ -37,6 +43,8 @@ pub fn scale(size: i32, dpi: u32) -> i32 {
 }
 
 #[cfg(windows)]
+mod canvas;
+#[cfg(windows)]
 mod sys;
 #[cfg(windows)]
 pub use sys::{handle_message, set_layouts, set_options, show, tick};
@@ -47,6 +55,14 @@ mod tests {
     use qallap_core::shortcuts_doc::ShortcutsDoc;
 
     use super::*;
+
+    #[test]
+    fn the_timer_runs_only_when_it_can_be_seen() {
+        assert!(animates(Tab::HowTo, false, true));
+        assert!(!animates(Tab::Shortcuts, false, true));
+        assert!(!animates(Tab::HowTo, true, true));
+        assert!(!animates(Tab::HowTo, false, false));
+    }
 
     #[test]
     fn sizes_follow_the_screen_scale() {

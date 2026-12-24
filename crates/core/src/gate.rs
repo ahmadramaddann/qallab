@@ -106,7 +106,6 @@ impl Gate {
                 let from_now = now_ms.saturating_sub(at) + limit_ms;
                 self.limit_ms = self.limit_ms.min(from_now);
                 self.acting = true;
-                self.requeued = 0;
             }
             _ => self.extend_for(now_ms, limit_ms),
         }
@@ -118,7 +117,6 @@ impl Gate {
         self.closed_at = Some(now_ms);
         self.limit_ms = limit_ms;
         self.acting = true;
-        self.requeued = 0;
     }
 
     /// Lets go of Ctrl, Alt and Shift on the program's behalf. Returns the
@@ -165,6 +163,11 @@ impl Gate {
         self.requeued = 0;
         self.returning.clone_from(&self.held);
         std::mem::take(&mut self.held)
+    }
+
+    /// The replayed keys have all been sent; any not seen never will be.
+    pub fn all_returned(&mut self) {
+        self.returning.clear();
     }
 
     /// Lets everything through again. Drain first, or held keys are lost.

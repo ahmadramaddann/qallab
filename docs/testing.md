@@ -6,6 +6,46 @@
 replacements, and the parts of `win` that need no Windows. On Windows it also
 checks the test key tables against `ToUnicodeEx` and the clipboard round trip.
 
+## The GNOME extension
+
+`hook.js` with the real `core` and stand-ins for GNOME, in a few seconds, anywhere
+with `gjs` (CI runs it):
+
+```sh
+linux/build.sh && gjs -m linux/tests/sim/run.js
+```
+
+Then in real programs:
+
+```sh
+linux/tests/all.sh /tmp/qallap-tests gtk,firefox
+linux/tests/all.sh /tmp/qallap-tests terminal,chromium,code,writer fix fix_typing undo_trials
+python3 linux/gen_tables.py --check
+```
+
+On Ubuntu 26.04. Each program runs in a hidden GNOME session with its own settings,
+never on the desktop in use. `chromium` is Vivaldi, for its engine. The first line
+takes about three minutes, the second about ten. Leave the computer alone meanwhile:
+a busy one answers late, and a fix is then not made. Text that is wrong, rather than
+unchanged, is always a fault.
+
+Then by hand on the real desktop, with `gswitch` stopped and made-up text. Type
+`lvpfh`, double Shift → `مرحبا`; again → `lvpfh`; keep typing during a fix.
+
+| Check | Ubuntu 26.04 |
+|---|---|
+| Text Editor, Firefox (address bar and a web form), Files rename | |
+| VS Code: editor and its terminal | |
+| LibreOffice Writer and a Calc cell | |
+| Ptyxis | |
+| Chromium or Chrome | |
+| Password fields in Firefox, Settings and the unlock prompt: nothing happens | |
+| Click elsewhere, then double Shift: nothing changes | |
+| Super+Space and Alt+Tab, then a fix: works, no stuck key | |
+| Lock and unlock, sleep and wake: works, no stuck key; a pause is still on | |
+| The icon shows ق / Q and dims when paused; its menu reads well in Arabic | |
+| Holding a key, and typing fast for a minute: nothing lost or doubled | |
+
 ## Manual, before each release
 
 Use made-up text. Run on **Windows 10** and **Windows 11**, with Arabic (101) and
@@ -102,6 +142,24 @@ Copy three lines first. Keep Ctrl+Alt held between presses.
 | Edit settings, save: applies without restart; a bad line shows in the tooltip | | |
 | Start with Windows: starts after sign-in | | |
 | Install: firewall rule `Qallap block` exists. Uninstall: it is gone, your files stay | | |
+
+### How to use: tabs, pictures and Sticky Keys
+
+| Check | Win 10 | Win 11 |
+|---|---|---|
+| Five tabs in each language; each picture moves, loops and matches the lines under it | | |
+| Arabic: tab order and boxes read right to left, no letters drawn backwards, keys read "Ctrl + Shift" | | |
+| At 100% and 150% scaling nothing is cut off or overlaps | | |
+| Resize the window, with animation effects on and off: the picture stays whole | | |
+| After the Sticky Keys button, restart Qallap: "Turn the Shift shortcut back on" is still offered | | |
+| Windows animation effects off: a still before and after; on again: moves, without reopening | | |
+| Window minimized or on the shortcuts page: Qallap uses no processor time | | |
+| Five Shifts ask about Sticky Keys; after the button they do not; after turning it back they do | | |
+| Sticky Keys already on: no warning and no button | | |
+| Keyboard only: Tab reaches the tabs, arrows move between them, the button works and keeps focus | | |
+| Screen reader: the tabs and lines are read | | |
+| Upgrade from 0.2.3: the window opens once, not on the next start | | |
+| `paste-history-size = 0`: no paste tab, also when saved while it is open | | |
 
 ### Window, intro and icon (0.2.0)
 

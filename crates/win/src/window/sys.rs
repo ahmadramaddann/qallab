@@ -11,30 +11,37 @@ use windows::Win32::Graphics::Gdi::{
     DeleteObject, FW_NORMAL, GetSysColorBrush, HFONT, OUT_DEFAULT_PRECIS,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::UI::Controls::{
     EM_REPLACESEL, ICC_LISTVIEW_CLASSES, ICC_TAB_CLASSES, INITCOMMONCONTROLSEX,
     InitCommonControlsEx, LVCF_TEXT, LVCF_WIDTH, LVCOLUMNW, LVIF_TEXT, LVITEMW, LVM_DELETEALLITEMS,
     LVM_GETNEXTITEM, LVM_INSERTCOLUMNW, LVM_INSERTITEMW, LVM_SETCOLUMNWIDTH,
     LVM_SETEXTENDEDLISTVIEWSTYLE, LVM_SETITEMTEXTW, LVN_ITEMCHANGED, LVNI_SELECTED,
     LVS_EX_FULLROWSELECT, LVS_NOSORTHEADER, LVS_REPORT, LVS_SHOWSELALWAYS, LVS_SINGLESEL, NMHDR,
-    TCIF_TEXT, TCITEMW, TCM_GETCURSEL, TCM_INSERTITEMW, TCM_SETCURSEL, TCN_SELCHANGE,
+    TCIF_TEXT, TCITEMW, TCM_DELETEALLITEMS, TCM_GETCURSEL, TCM_INSERTITEMW, TCM_SETCURSEL,
+    TCN_SELCHANGE,
 };
 use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow};
 use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, GetFocus, SetFocus};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, ES_AUTOHSCROLL, ES_AUTOVSCROLL, ES_MULTILINE,
-    ES_READONLY, ES_WANTRETURN, GetClientRect, GetDlgItem, GetNextDlgTabItem, GetWindowRect,
+    ES_WANTRETURN, GetClientRect, GetDlgItem, GetNextDlgTabItem, GetWindowRect,
     GetWindowTextLengthW, GetWindowTextW, HMENU, IDC_ARROW, IDCANCEL, IDNO, IDOK, IDYES,
-    IsDialogMessageW, LoadCursorW, LoadIconW, MB_DEFBUTTON2, MB_ICONQUESTION, MB_RIGHT,
-    MB_RTLREADING, MB_YESNO, MSG, MessageBoxW, RegisterClassW, SW_HIDE, SW_SHOW, SW_SHOWNORMAL,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SendMessageW, SetForegroundWindow, SetWindowPos,
-    SetWindowTextW, ShowWindow, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE, WM_COMMAND, WM_DESTROY,
-    WM_DPICHANGED, WM_NEXTDLGCTL, WM_NOTIFY, WM_SETFONT, WM_SIZE, WNDCLASSW, WS_BORDER, WS_CHILD,
-    WS_EX_CLIENTEDGE, WS_EX_LAYOUTRTL, WS_OVERLAPPEDWINDOW, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
+    IsDialogMessageW, IsIconic, KillTimer, LoadCursorW, LoadIconW, MB_DEFBUTTON2, MB_ICONQUESTION,
+    MB_RIGHT, MB_RTLREADING, MB_YESNO, MSG, MessageBoxW, RegisterClassW,
+    SPI_GETCLIENTAREAANIMATION, SW_HIDE, SW_SHOW, SW_SHOWNORMAL, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOZORDER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SendMessageW, SetForegroundWindow, SetTimer,
+    SetWindowPos, SetWindowTextW, ShowWindow, SystemParametersInfoW, WINDOW_EX_STYLE, WINDOW_STYLE,
+    WM_CLOSE, WM_COMMAND, WM_DESTROY, WM_DPICHANGED, WM_NEXTDLGCTL, WM_NOTIFY, WM_SETFONT,
+    WM_SETTINGCHANGE, WM_SIZE, WM_TIMER, WNDCLASSW, WS_BORDER, WS_CHILD, WS_EX_CLIENTEDGE,
+    WS_EX_LAYOUTRTL, WS_OVERLAPPEDWINDOW, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
 };
-use windows::core::{HSTRING, PCWSTR, PWSTR, w};
+use windows::core::{BOOL, HSTRING, PCWSTR, PWSTR, w};
 
-use super::{Tab, keeps_a_name, rows, scale};
+use super::canvas::{self, Picture};
+use super::{Tab, animates, keeps_a_name, rows, scale};
+use crate::help::{self, Feature, scene};
+use crate::sticky::{self, Offer};
 use crate::strings::{self, Lang, Text};
 use crate::worker::local_time;
 use crate::{paths, util};
@@ -58,7 +65,17 @@ const ID_DELETE: i32 = 113;
 const ID_MESSAGE: i32 = 114;
 const ID_TABS: i32 = 115;
 const ID_LANGUAGE: i32 = 116;
-const ID_HOW_TO: i32 = 117;
+const ID_SUBTABS: i32 = 117;
+const ID_CANVAS: i32 = 118;
+const ID_LINES: i32 = 119;
+const ID_STICKY_NOTE: i32 = 120;
+const ID_STICKY: i32 = 121;
+/// Moves the picture, while it can be seen.
+const PICTURE_TIMER: usize = 2;
+const PICTURE_MS: u32 = 40;
+
+/// What only the second page shows, the Sticky Keys pair aside.
+const HELP_PAGE: [i32; 3] = [ID_SUBTABS, ID_CANVAS, ID_LINES];
 
 /// What only the first page shows.
 const SHORTCUTS_PAGE: [i32; 12] = [
@@ -77,10 +94,14 @@ const SHORTCUTS_PAGE: [i32; 12] = [
 ];
 
 /// Every control, in the order Tab visits them.
-const CONTROLS: [i32; 17] = [
+const CONTROLS: [i32; 21] = [
     ID_LANGUAGE,
     ID_TABS,
-    ID_HOW_TO,
+    ID_SUBTABS,
+    ID_CANVAS,
+    ID_LINES,
+    ID_STICKY_NOTE,
+    ID_STICKY,
     ID_LIST,
     ID_NAME_LABEL,
     ID_EQUALS,
@@ -109,6 +130,7 @@ const GAP: i32 = 8;
 const LINE: i32 = 24;
 const BUTTON: i32 = 28;
 const TRY_HEIGHT: i32 = 72;
+const PICTURE_HEIGHT: i32 = 150;
 const NAME_WIDTH: i32 = 150;
 const FIRST_COLUMN: i32 = 170;
 
@@ -120,6 +142,11 @@ struct State {
     layouts: Option<Layouts>,
     options: Option<Options>,
     tab: Tab,
+    /// The chosen tab of "How to use", and when its picture started.
+    feature: Feature,
+    started: u64,
+    /// Qallap turned the Shift shortcut off, so it offers to turn it back.
+    turned_off: bool,
 }
 
 thread_local! {
@@ -135,6 +162,9 @@ thread_local! {
             layouts: None,
             options: None,
             tab: Tab::Shortcuts,
+            feature: Feature::FixWord,
+            started: 0,
+            turned_off: false,
         })
     };
 }
@@ -183,13 +213,128 @@ fn show_page(window: HWND) {
     let pages = SHORTCUTS_PAGE
         .into_iter()
         .map(|id| (id, tab == Tab::Shortcuts))
-        .chain([(ID_HOW_TO, tab == Tab::HowTo)]);
+        .chain(HELP_PAGE.map(|id| (id, tab == Tab::HowTo)));
     for (id, shown) in pages {
-        if let Some(control) = item(window, id) {
-            // SAFETY: the control is ours.
-            let _ = unsafe { ShowWindow(control, if shown { SW_SHOW } else { SW_HIDE }) };
+        set_shown(window, id, shown);
+    }
+    show_sticky(window);
+    move_picture(window);
+}
+
+fn set_shown(window: HWND, id: i32, shown: bool) {
+    if let Some(control) = item(window, id) {
+        // SAFETY: the control is ours.
+        let _ = unsafe { ShowWindow(control, if shown { SW_SHOW } else { SW_HIDE }) };
+    }
+}
+
+fn options() -> Options {
+    STATE.with_borrow(|state| state.options.clone().unwrap_or_default())
+}
+
+/// Whether Windows lets things move on screen.
+fn effects_on() -> bool {
+    let mut on = BOOL(1);
+    // SAFETY: the answer is a BOOL.
+    let asked = unsafe {
+        SystemParametersInfoW(
+            SPI_GETCLIENTAREAANIMATION,
+            0,
+            Some((&raw mut on).cast()),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        )
+    };
+    asked.is_err() || on.as_bool()
+}
+
+/// Starts or stops the timer as the page, the window and Windows say, and
+/// draws the picture as it is now.
+fn move_picture(window: HWND) {
+    let tab = STATE.with_borrow(|state| state.tab);
+    // SAFETY: the window and its timer are ours.
+    unsafe {
+        if animates(tab, IsIconic(window).as_bool(), effects_on()) {
+            SetTimer(Some(window), PICTURE_TIMER, PICTURE_MS, None);
+        } else {
+            let _ = KillTimer(Some(window), PICTURE_TIMER);
         }
     }
+    draw_picture(window);
+}
+
+fn draw_picture(window: HWND) {
+    let (tab, feature, started, lang) =
+        STATE.with_borrow(|state| (state.tab, state.feature, state.started, state.lang));
+    let Some(control) = item(window, ID_CANVAS) else {
+        return;
+    };
+    if tab != Tab::HowTo {
+        return;
+    }
+    let options = options();
+    let now = local_time();
+    let picture = if effects_on() {
+        // SAFETY: no arguments.
+        let ms = unsafe { GetTickCount64() }.saturating_sub(started);
+        let ms = (ms % u64::from(scene::period_ms(feature))) as u32;
+        Picture::Moving(scene::frame(feature, &options, lang, now, ms))
+    } else {
+        let (before, after) = scene::still(feature, &options, lang, now);
+        Picture::Still(before, after)
+    };
+    canvas::show(control, picture, lang);
+}
+
+/// The warning and its button, on the first tab, when there is something to do.
+fn show_sticky(window: HWND) {
+    let (tab, feature, turned_off, lang) =
+        STATE.with_borrow(|state| (state.tab, state.feature, state.turned_off, state.lang));
+    let offer = sticky::read().map_or(Offer::Nothing, |(on, shortcut)| {
+        sticky::offer(on, shortcut, options().trigger, turned_off)
+    });
+    let shown = tab == Tab::HowTo && feature == Feature::FixWord && offer != Offer::Nothing;
+    let (note, button) = match offer {
+        Offer::TurnBackOn => (Text::StickyIsOff, Text::StickyTurnOn),
+        _ => (Text::StickyWarning, Text::StickyTurnOff),
+    };
+    set_text(window, ID_STICKY_NOTE, strings::say(note, lang));
+    set_text(window, ID_STICKY, strings::say(button, lang));
+    set_shown(window, ID_STICKY_NOTE, shown);
+    set_shown(window, ID_STICKY, shown);
+}
+
+/// The button: turns the shortcut off, or back on if we turned it off.
+fn press_sticky(window: HWND) {
+    let turned_off = STATE.with_borrow(|state| state.turned_off);
+    let Some((on, shortcut)) = sticky::read() else {
+        return;
+    };
+    let (on_after, turned_off_after) =
+        match sticky::offer(on, shortcut, options().trigger, turned_off) {
+            Offer::TurnOff => (false, true),
+            Offer::TurnBackOn => (true, false),
+            Offer::Nothing => return show_sticky(window),
+        };
+    // Noted first: Windows tells every window of the change before it returns,
+    // and ours must not hide the button, and lose the focus, in between.
+    STATE.with_borrow_mut(|state| state.turned_off = turned_off_after);
+    if !sticky::set_shortcut(on_after) {
+        STATE.with_borrow_mut(|state| state.turned_off = turned_off);
+    } else if let Some(dir) = paths::data_dir() {
+        sticky::remember(&dir, turned_off_after);
+    }
+    show_sticky(window);
+}
+
+/// Shows another feature, from the start of its picture.
+fn choose(window: HWND, feature: Feature) {
+    STATE.with_borrow_mut(|state| {
+        state.feature = feature;
+        // SAFETY: no arguments.
+        state.started = unsafe { GetTickCount64() };
+    });
+    // Not the tabs, which are telling us about this choice.
+    show_feature(window);
 }
 
 /// The keys in use, for the "How to use" page.
@@ -201,11 +346,49 @@ pub fn set_options(options: Options) {
 }
 
 fn fill_how_to(window: HWND) {
-    let (options, lang) =
-        STATE.with_borrow(|state| (state.options.clone().unwrap_or_default(), state.lang));
-    let text = strings::how_to(&options, lang).join("\r\n");
-    set_text(window, ID_HOW_TO, &text);
+    let options = options();
+    let (chosen, lang) = STATE.with_borrow(|state| (state.feature, state.lang));
+    let chosen = help::keep(chosen, &options);
+    STATE.with_borrow_mut(|state| state.feature = chosen);
+    send(window, ID_SUBTABS, TCM_DELETEALLITEMS, 0, 0);
+    for (index, feature) in help::features(&options).into_iter().enumerate() {
+        add_tab(
+            window,
+            ID_SUBTABS,
+            index,
+            strings::feature_title(feature, lang),
+        );
+        if feature == chosen {
+            send(window, ID_SUBTABS, TCM_SETCURSEL, index, 0);
+        }
+    }
     set_text(window, ID_TRY_LABEL, &strings::try_label(&options, lang));
+    show_feature(window);
+}
+
+/// The chosen feature's lines, warning and picture.
+fn show_feature(window: HWND) {
+    let (feature, lang) = STATE.with_borrow(|state| (state.feature, state.lang));
+    let lines = strings::help_lines(feature, &options(), lang).join("\r\n");
+    set_text(window, ID_LINES, &lines);
+    show_sticky(window);
+    draw_picture(window);
+}
+
+fn add_tab(window: HWND, id: i32, index: usize, title: &str) {
+    let mut title = util::wide(title);
+    let tab = TCITEMW {
+        mask: TCIF_TEXT,
+        pszText: PWSTR(title.as_mut_ptr()),
+        ..Default::default()
+    };
+    send(
+        window,
+        id,
+        TCM_INSERTITEMW,
+        index,
+        (&raw const tab) as isize,
+    );
 }
 
 /// Saves the other language and builds the window again, mirrored as it needs.
@@ -218,7 +401,7 @@ fn switch_language(window: HWND) {
         let path = dir.join(paths::SETTINGS_FILE);
         // A settings file we cannot read or write only means the choice is not
         // remembered.
-        if let Some(text) = paths::load_shortcuts(&path) {
+        if let Some(text) = paths::load_text(&path) {
             let _ = paths::save_shortcuts(&path, &text, &paths::set_language(&text, lang));
         }
     }
@@ -246,7 +429,7 @@ pub fn set_layouts(layouts: Option<Layouts>) {
 /// Shows changes made to the file outside the window.
 pub fn tick() {
     let Some(window) = current() else { return };
-    let on_disk = shortcuts_path().and_then(|path| paths::load_shortcuts(&path));
+    let on_disk = shortcuts_path().and_then(|path| paths::load_text(&path));
     if STATE.with_borrow(|state| state.loaded != on_disk) {
         reload(window);
     }
@@ -291,6 +474,12 @@ fn create(lang: Lang, at: Option<RECT>) -> windows::core::Result<()> {
         };
         // Fails harmlessly the second time.
         RegisterClassW(&class);
+        canvas::register()?;
+        let turned_off = paths::data_dir().is_some_and(|dir| sticky::remembered(&dir));
+        STATE.with_borrow_mut(|state| {
+            state.started = GetTickCount64();
+            state.turned_off |= turned_off;
+        });
         let window = CreateWindowExW(
             mirrored,
             CLASS,
@@ -353,16 +542,11 @@ fn add_controls(window: HWND, lang: Lang) -> windows::core::Result<()> {
         | WINDOW_STYLE(LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | LVS_NOSORTHEADER);
     child(window, w!("BUTTON"), ID_LANGUAGE, WS_TABSTOP, flat)?;
     child(window, w!("SysTabControl32"), ID_TABS, WS_TABSTOP, flat)?;
-    // A read-only box, so that a long page can be scrolled, with keys too.
-    child(
-        window,
-        w!("EDIT"),
-        ID_HOW_TO,
-        WS_TABSTOP
-            | WS_VSCROLL
-            | WINDOW_STYLE((ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY) as u32),
-        WS_EX_CLIENTEDGE,
-    )?;
+    child(window, w!("SysTabControl32"), ID_SUBTABS, WS_TABSTOP, flat)?;
+    child(window, canvas::CLASS, ID_CANVAS, plain, flat)?;
+    child(window, w!("STATIC"), ID_LINES, plain, flat)?;
+    child(window, w!("STATIC"), ID_STICKY_NOTE, plain, flat)?;
+    child(window, w!("BUTTON"), ID_STICKY, WS_TABSTOP, flat)?;
     child(window, w!("SysListView32"), ID_LIST, list, flat)?;
     child(window, w!("STATIC"), ID_NAME_LABEL, plain, flat)?;
     child(window, w!("STATIC"), ID_EQUALS, plain, flat)?;
@@ -397,14 +581,7 @@ fn add_controls(window: HWND, lang: Lang) -> windows::core::Result<()> {
         set_text(window, id, text);
     }
     for (index, text) in [Text::ShortcutsTab, Text::HowToTab].into_iter().enumerate() {
-        let mut title = util::wide(strings::say(text, lang));
-        let tab = TCITEMW {
-            mask: TCIF_TEXT,
-            pszText: PWSTR(title.as_mut_ptr()),
-            ..Default::default()
-        };
-        let tab = (&raw const tab) as isize;
-        send(window, ID_TABS, TCM_INSERTITEMW, index, tab);
+        add_tab(window, ID_TABS, index, strings::say(text, lang));
     }
     send(
         window,
@@ -466,7 +643,7 @@ fn get_text(window: HWND, id: i32) -> String {
 
 /// Reads the file again and fills the list.
 fn reload(window: HWND) {
-    let loaded = shortcuts_path().and_then(|path| paths::load_shortcuts(&path));
+    let loaded = shortcuts_path().and_then(|path| paths::load_text(&path));
     let entries = loaded
         .as_deref()
         .map(|text| ShortcutsDoc::parse(text).entries())
@@ -625,6 +802,7 @@ fn command(window: HWND, id: i32) {
         ID_SAVE => change(window, Change::Save),
         ID_DELETE => change(window, Change::Delete),
         ID_LANGUAGE => switch_language(window),
+        ID_STICKY => press_sticky(window),
         // Enter in the name or text box.
         id if id == IDOK.0 => {
             // SAFETY: no arguments.
@@ -755,13 +933,14 @@ fn arrange(window: HWND) {
     );
     let top = margin + button + gap;
     place(ID_LIST, margin, top, width, (labels - gap - top).max(0));
-    place(
-        ID_HOW_TO,
-        margin,
-        top,
-        width,
-        (try_label - gap - top).max(0),
-    );
+    place(ID_SUBTABS, margin, top, width, button);
+    let picture = top + button + gap;
+    place(ID_CANVAS, margin, picture, width, px(PICTURE_HEIGHT));
+    let lines = picture + px(PICTURE_HEIGHT) + gap;
+    place(ID_LINES, margin, lines, width, 4 * line);
+    let note = lines + 4 * line + gap;
+    place(ID_STICKY_NOTE, margin, note, width, line);
+    place(ID_STICKY, margin, note + line + gap / 2, px(280), button);
     place(ID_NAME_LABEL, margin + equals, labels, name, line);
     place(ID_EQUALS, margin, fields, equals, line);
     place(ID_NAME, margin + equals, fields, name, line);
@@ -797,7 +976,16 @@ unsafe extern "system" fn window_proc(
     lparam: LPARAM,
 ) -> LRESULT {
     match message {
-        WM_SIZE => arrange(window),
+        WM_SIZE => {
+            arrange(window);
+            move_picture(window);
+        }
+        WM_TIMER if wparam.0 == PICTURE_TIMER => draw_picture(window),
+        // Animation effects or Sticky Keys may have been changed in Windows.
+        WM_SETTINGCHANGE => {
+            show_sticky(window);
+            move_picture(window);
+        }
         // The many-line box keeps Tab to itself and asks its parent to move
         // on; only a real dialog would do that for us.
         WM_NEXTDLGCTL => {
@@ -839,6 +1027,14 @@ unsafe extern "system" fn window_proc(
                 };
                 STATE.with_borrow_mut(|state| state.tab = tab);
                 show_page(window);
+            } else if header.idFrom == ID_SUBTABS as usize && header.code == TCN_SELCHANGE {
+                let index = send(window, ID_SUBTABS, TCM_GETCURSEL, 0, 0);
+                let feature = usize::try_from(index)
+                    .ok()
+                    .and_then(|index| help::features(&options()).get(index).copied());
+                if let Some(feature) = feature {
+                    choose(window, feature);
+                }
             } else if header.idFrom == ID_LIST as usize
                 && header.code == LVN_ITEMCHANGED
                 && let Some(entry) = selected(window)

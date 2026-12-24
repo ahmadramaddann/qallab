@@ -1,7 +1,7 @@
 mod common;
 
 use common::{AR, Desk, US, layouts};
-use qallap_core::engine::{Action, Field, LayoutId, Options, Replacement};
+use qallap_core::engine::{Action, Engine, Field, LayoutId, Options, Replacement};
 use qallap_core::gesture::Trigger;
 
 const ENTER: u16 = 0x1C;
@@ -247,6 +247,7 @@ fn debug_hides_replacement_text() {
     let replacement = Replacement {
         erase: 6,
         text: "secret".into(),
+        was: "secret".into(),
         layout: Some(AR),
     };
     let shown = format!("{:?}", Action::Replace(replacement));
@@ -277,4 +278,28 @@ fn new_options_apply_at_once_and_forget_the_word() {
     d.assert_no_fix();
     d.press(0x46);
     assert_eq!(d.text, "lvpfh مرحبا");
+}
+
+/// Where the text on screen can be read, it is compared with this first.
+#[test]
+fn a_fix_names_the_text_it_replaces() {
+    let mut engine = Engine::new(Options::default(), Some(layouts()));
+    engine.set_layout(US);
+    let mut time_ms = 0;
+    let mut was = Vec::new();
+    for scan in [0x26, 0x2F, 0x19, 0x21, 0x23, 0x2A, 0x2A, 0x2A, 0x2A] {
+        for down in [true, false] {
+            time_ms += 10;
+            let key = qallap_core::keys::KeyInput {
+                scan,
+                down,
+                time_ms,
+                ..Default::default()
+            };
+            if let Some(Action::Replace(replacement)) = engine.key(key) {
+                was.push(replacement.was);
+            }
+        }
+    }
+    assert_eq!(was, ["lvpfh", "مرحبا"]);
 }

@@ -13,7 +13,7 @@ pub const VK_LSHIFT: u16 = 0xA0;
 /// A key no program uses.
 pub const VK_MASK: u16 = 0xE8;
 
-/// The most characters a paste sends before it looks again whether to go on.
+/// The most characters sent before it looks again whether to go on.
 const PIECE: usize = 100;
 
 /// One event to send.
@@ -39,8 +39,9 @@ fn tap(out: &mut Vec<Out>, vk: u16) {
     }));
 }
 
-/// Backspaces over the old text, then types the new.
-pub fn plan_replace(replacement: &Replacement) -> Vec<Out> {
+/// Backspaces over the old text, then types the new, all in one.
+#[cfg(test)]
+fn plan_replace(replacement: &Replacement) -> Vec<Out> {
     let mut out = Vec::new();
     for _ in 0..replacement.erase {
         tap(&mut out, VK_BACK);
@@ -82,8 +83,9 @@ pub fn plan_mask() -> [Out; 2] {
     })
 }
 
-/// As [`plan_replace`], after letting go of `lift`, in pieces: the typist can
-/// stop between two of them. Nothing lifted is pressed again here.
+/// Backspaces over the old text, then types the new, after letting go of
+/// `lift`, in pieces: the typist can stop between two of them. Nothing lifted
+/// is pressed again here.
 pub fn plan_paste(lift: &[KeyInput], replacement: &Replacement) -> Vec<Vec<Out>> {
     let mut pieces = Vec::new();
     if !lift.is_empty() {
@@ -152,16 +154,12 @@ pub fn plan_copy() -> [Out; 4] {
 }
 
 #[cfg(windows)]
-pub fn replace(replacement: &Replacement) {
-    send(&plan_replace(replacement), TAG_OWN);
-}
-
-#[cfg(windows)]
 pub fn replay(keys: &[KeyInput]) {
     send(&plan_replay(keys), TAG_REPLAY);
 }
 
-/// Sends the events as one batch, so nothing typed can land among them.
+/// Sends the events as one batch. A long text is sent as several, so that it
+/// can be stopped part-way.
 #[cfg(windows)]
 pub fn send(out: &[Out], tag: usize) {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -238,6 +236,7 @@ mod tests {
         Replacement {
             erase,
             text: text.to_owned(),
+            was: String::new(),
             layout: None,
         }
     }

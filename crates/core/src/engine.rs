@@ -59,6 +59,9 @@ pub enum Field {
 pub struct Replacement {
     pub erase: usize,
     pub text: String,
+    /// What should be on screen just before the cursor, for programs that can
+    /// be asked. Empty when that is not known.
+    pub was: String,
     /// The layout to switch to afterwards.
     pub layout: Option<LayoutId>,
 }
@@ -431,13 +434,14 @@ impl Engine {
         let typed = std::mem::take(&mut self.word);
         // Not `assert_eq!`, which would print typed text when it fails.
         debug_assert!(typed.typed() == query.word);
-        self.restore = erasable_one_by_one(&text).then(|| Restore {
+        self.restore = self.erasable(&text).then(|| Restore {
             erase: text.chars().count(),
             word: typed,
         });
         Some(Action::Replace(Replacement {
             erase: query.erase,
             text,
+            was: String::new(),
             layout: None,
         }))
     }
@@ -471,6 +475,7 @@ impl Engine {
         Some(Action::Replace(Replacement {
             erase: 0,
             text: converted,
+            was: String::new(),
             layout: Some(to),
         }))
     }
@@ -656,7 +661,7 @@ impl Engine {
         sequence.length = sequence.length - erase + length;
         sequence.next = at;
         // A tab may move to another box, where Backspace erases something else.
-        if erasable_one_by_one(&text) && !text.contains('\t') {
+        if self.erasable(&text) && !text.contains('\t') {
             sequence.total = sequence.total - erase + length;
             // A line break that was asked for stays when the item is swapped.
             let line_break = usize::from(paste == Paste::AddLine);
@@ -668,6 +673,7 @@ impl Engine {
         Some(Action::Paste(Replacement {
             erase,
             text,
+            was: String::new(),
             layout: None,
         }))
     }
@@ -690,6 +696,7 @@ impl Engine {
             Action::Paste(Replacement {
                 erase: total,
                 text: String::new(),
+                was: String::new(),
                 layout: None,
             })
         })
@@ -786,10 +793,11 @@ impl Engine {
             return Some(Action::Replace(Replacement {
                 erase: restore.erase,
                 text,
+                was: String::new(),
                 layout: None,
             }));
         }
-        if self.word.is_empty() {
+        if self.word.is_empty() || !self.erasable(&self.word.typed()) {
             return None;
         }
         let (_, (to_id, to)) = self.pair()?;
@@ -806,6 +814,7 @@ impl Engine {
             }
         }
         let erase = self.word.char_count();
+        let was = self.word.typed();
         self.word = converted;
         // Adopted now, so that the switch we asked for does not look like the
         // user changing layout.
@@ -813,6 +822,7 @@ impl Engine {
         Some(Action::Replace(Replacement {
             erase,
             text,
+            was,
             layout: Some(to_id),
         }))
     }
@@ -850,6 +860,14 @@ impl Engine {
             };
             key.modifier() == Some(modifier)
         })
+    }
+
+    /// Whether each character here is removed by its own Backspace. Shells
+    /// remove an Arabic letter together with its vowel marks.
+    fn erasable(&self, text: &str) -> bool {
+        erasable_one_by_one(text)
+            && !(self.field == Field::Terminal
+                && text.contains(|c| matches!(c, '\u{64B}'..='\u{65F}' | '\u{670}')))
     }
 
     /// Whether this is a place where replacing text is allowed.
