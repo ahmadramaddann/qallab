@@ -100,6 +100,8 @@ impl fmt::Debug for Query {
 /// How to undo the expansion just made.
 struct Restore {
     erase: usize,
+    /// The expansion on screen.
+    text: String,
     word: Word,
 }
 
@@ -434,14 +436,16 @@ impl Engine {
         let typed = std::mem::take(&mut self.word);
         // Not `assert_eq!`, which would print typed text when it fails.
         debug_assert!(typed.typed() == query.word);
+        let was = typed.typed();
         self.restore = self.erasable(&text).then(|| Restore {
             erase: text.chars().count(),
+            text: text.clone(),
             word: typed,
         });
         Some(Action::Replace(Replacement {
             erase: query.erase,
             text,
-            was: String::new(),
+            was,
             layout: None,
         }))
     }
@@ -793,7 +797,7 @@ impl Engine {
             return Some(Action::Replace(Replacement {
                 erase: restore.erase,
                 text,
-                was: String::new(),
+                was: restore.text,
                 layout: None,
             }));
         }
