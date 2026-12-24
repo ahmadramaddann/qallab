@@ -8,6 +8,7 @@
 //! 3, ticket, 1 if now paused
 //! 4, ticket, length of text; text
 //! 5, ticket; then answer with the selected text
+//! 6, ticket; then answer with the shortcuts file
 //! ```
 
 use std::collections::HashSet;
@@ -16,7 +17,7 @@ use qallap_core::engine::{Engine, Field, LayoutId, Layouts, Options};
 use qallap_core::gate::Verdict;
 use qallap_core::keys::{KeyInput, Modifier, Stroke};
 use qallap_core::session::{Job, Origin, Session, Work};
-use qallap_core::shortcuts::LocalTime;
+use qallap_core::shortcuts::{EXAMPLE, LocalTime, parse_shortcuts};
 use qallap_core::table::{KeyOut, KeyTable};
 
 use crate::{keymap, tables};
@@ -103,7 +104,7 @@ impl Door {
         let (verdict, job) = self
             .session
             .key(key, origin, Some(LayoutId(u64::from(layout))));
-        self.answer(job, ms);
+        self.answer(job);
         if verdict == Verdict::Hold {
             return HOLD;
         }
@@ -170,13 +171,13 @@ impl Door {
     pub fn interrupt(&mut self, ms: f64) {
         self.out.clear();
         let job = self.session.interrupt(ms as u64);
-        self.answer(job, ms);
+        self.answer(job);
     }
 
     pub fn tick(&mut self, ms: f64) {
         self.out.clear();
         let job = self.session.tick(ms as u64);
-        self.answer(job, ms);
+        self.answer(job);
     }
 
     pub fn done(&mut self, id: u32, ms: f64) {
@@ -184,14 +185,14 @@ impl Door {
         // Held keys that were sent on count as sent even after an interruption,
         // so the session decides, by the job's own ticket.
         let job = self.session.done(u64::from(id), ms as u64);
-        self.answer(job, ms);
+        self.answer(job);
     }
 
     pub fn abandon(&mut self, id: u32, ms: f64) {
         self.out.clear();
         if id == self.live() {
             let job = self.session.abandon(self.session.live(), ms as u64);
-            self.answer(job, ms);
+            self.answer(job);
         }
     }
 
@@ -202,7 +203,7 @@ impl Door {
             let job = self
                 .session
                 .selection_answer(self.session.live(), text, ms as u64);
-            self.answer(job, ms);
+            self.answer(job);
         }
     }
 
@@ -219,27 +220,22 @@ impl Door {
         self.session.engine_mut().toggle_pause()
     }
 
-    /// Writes the job down. Jobs for features not offered here are answered
-    /// at once with nothing found.
-    fn answer(&mut self, mut job: Option<Job>, ms: f64) {
-        let now = ms as u64;
-        while let Some(Job {
-            ticket: id, work, ..
-        }) = job
-        {
-            job = match work {
-                Work::Lookup => {
-                    let time = LocalTime {
-                        year: 2000,
-                        month: 1,
-                        day: 1,
-                        hour: 0,
-                        minute: 0,
-                    };
-                    self.session.lookup_answer(id, &[], time, now)
-                }
-                other => return self.write(id, other),
-            };
+    /// The shortcuts file asked for by job `id`; `None` if there is none.
+    pub fn lookup(&mut self, id: u32, file: Option<&str>, time: LocalTime, ms: f64) {
+        self.out.clear();
+        if id == self.live() {
+            let list = parse_shortcuts(file.unwrap_or(EXAMPLE));
+            let job = self
+                .session
+                .lookup_answer(self.session.live(), &list, time, ms as u64);
+            self.answer(job);
+        }
+    }
+
+    /// Writes the job down.
+    fn answer(&mut self, job: Option<Job>) {
+        if let Some(Job { ticket, work, .. }) = job {
+            self.write(ticket, work);
         }
     }
 
@@ -267,8 +263,9 @@ impl Door {
                 self.session.forget_lifted();
                 self.words(&[5, id]);
             }
+            Work::Lookup => self.words(&[6, id]),
             // Only paste history asks for these, and it is off.
-            Work::Paste { .. } | Work::Mask | Work::Lookup => {}
+            Work::Paste { .. } | Work::Mask => {}
         }
     }
 
@@ -313,6 +310,7 @@ mod tests {
         Paused(bool),
         Commit(String),
         Select(u32),
+        Lookup(u32),
     }
 
     struct Desk {
@@ -370,6 +368,7 @@ mod tests {
                 3 => Seen::Paused(word(2) == 1),
                 4 => Seen::Commit(text(12, word(2))),
                 5 => Seen::Select(word(1)),
+                6 => Seen::Lookup(word(1)),
                 other => panic!("unknown job {other}"),
             })
         }
@@ -547,13 +546,80 @@ mod tests {
         assert!(Door::new(1, 9).is_none());
     }
 
-    #[test]
-    fn a_shortcut_lookup_never_leaves_the_door() {
-        // Shortcuts are not offered here: the question is answered at once.
+    const TIME: LocalTime = LocalTime {
+        year: 2026,
+        month: 12,
+        day: 25,
+        hour: 9,
+        minute: 5,
+    };
+
+    /// Types `=d` and Space and returns the ticket of the question.
+    fn ask(d: &mut Desk) -> u32 {
+        d.taps(&[13, 32], US);
+        d.key(57, true, 0, US);
+        match d.seen() {
+            Some(Seen::Lookup(ticket)) => ticket,
+            other => panic!("not asked: {other:?}"),
+        }
+    }
+
+    /// What answering with this file makes of `=d `.
+    fn answered(file: Option<&str>) -> (Desk, Option<Seen>) {
         let mut d = Desk::new();
-        d.taps(&[13, 30, 57], US);
-        assert_eq!(d.seen(), None);
+        let ticket = ask(&mut d);
+        d.door.lookup(ticket, file, TIME, d.ms);
+        let seen = d.seen();
+        (d, seen)
+    }
+
+    fn replaced(seen: Option<Seen>) -> (u32, u32, String, String) {
+        match seen {
+            Some(Seen::Replace {
+                erase,
+                layout,
+                was,
+                text,
+                ..
+            }) => (erase, layout, was, text),
+            other => panic!("no replacement: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_shortcut_asks_for_the_file() {
+        let mut d = Desk::new();
+        let ticket = ask(&mut d);
+        assert_eq!(ticket, d.door.live());
+        assert!(d.door.busy());
+    }
+
+    #[test]
+    fn no_file_gives_the_examples() {
+        let (_, seen) = answered(None);
+        assert_eq!(replaced(seen), (3, 0, "=d ".into(), "25/12/2026 ".into()));
+    }
+
+    #[test]
+    fn a_windows_file_is_understood() {
+        let (_, seen) = answered(Some("\u{feff}d = يوم\r\n"));
+        assert_eq!(replaced(seen).3, "يوم ");
+    }
+
+    #[test]
+    fn an_empty_file_gives_nothing() {
+        let (d, seen) = answered(Some(""));
+        assert_eq!(seen, None);
         assert!(!d.door.busy());
+    }
+
+    #[test]
+    fn a_late_lookup_is_ignored() {
+        let mut d = Desk::new();
+        let ticket = ask(&mut d);
+        d.door.interrupt(d.ms);
+        d.door.lookup(ticket, None, TIME, d.ms);
+        assert_eq!(d.seen(), None);
     }
 
     #[test]
