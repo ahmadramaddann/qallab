@@ -335,6 +335,82 @@ def interrupted(p):
     equal(seen, {})
 
 
+def activate(title):
+    return ("global.get_window_actors().map(a => a.meta_window)"
+            f".find(w => w.title === {json.dumps(title)}).activate(0)")
+
+
+def gtk_only(p):
+    """Says so when skipped: these rely on the GTK program's title and layout."""
+    if type(p).__name__ == "Gtk":
+        return True
+    print("  skipped: GTK only", flush=True)
+    return False
+
+
+@test
+def left_during_fix(p):
+    """The window is left once the word is erased: the new word is lost, and
+    never typed into the other window."""
+    if not gtk_only(p):
+        return
+    path = pathlib.Path(p.s.root, "other.json")
+    with other_window(p, f"/usr/bin/python3 {HERE}/fields.py {path}", "other.json") as back:
+        back()
+        p.until(lambda: p.state()["title"] != "other.json" and p.state()["im"], "back")
+        first = p.state()["title"]
+        p.reset()
+        p.type(WORD)
+        p.reported(WORD)
+        with Frozen(p):
+            p.double_shift()
+            after(p, 150, activate("other.json"))
+            time.sleep(0.8)
+        equal(p.state()["title"], "other.json")
+        equal(json.loads(path.read_text())["values"], ["", "", ""])
+        back()
+        p.until(lambda: p.state()["title"] == first and p.state()["im"], "back again")
+        equal(p.read(), "")
+
+
+@test
+def left_field_during_fix(p):
+    """The same for another field of one program, clicked into during a fix."""
+    if not gtk_only(p):
+        return
+    p.reset()
+    p.type(WORD)
+    p.reported(WORD)
+    with Frozen(p):
+        p.double_shift()
+        after(p, 150, "const r = global.display.focus_window.get_frame_rect();"
+                      "global.q.click(r.x + r.width / 2, r.y + r.height - 40)")
+        time.sleep(0.8)
+    equal(p.look()["at"], 2)
+    equal(p.look()["values"], ["", "", ""])
+    p.reset(at=2)
+
+
+@test
+def clicked_terminal(p):
+    """A terminal reports nothing, so only the click itself can tell."""
+    out = pathlib.Path(p.s.root, "clicked.txt")
+    with other_window(p, f"/usr/bin/python3 {HERE}/term.py {out}", "qallap-term"):
+        time.sleep(1)
+        p.source("us")
+        time.sleep(0.1)
+        p.type(WORD)
+        time.sleep(0.2)
+        p.s.js("{ const r = global.display.focus_window.get_frame_rect();"
+               "global.q.click(r.x + r.width / 2, r.y + r.height / 2); } 0")
+        time.sleep(0.3)
+        p.double_shift()
+        time.sleep(0.6)
+        p.keys([28])
+        time.sleep(0.2)
+        equal(out.read_text(), WORD + "\n")
+
+
 @test
 def stream(p):
     """Keys that keep coming while a held lam-alef waits: none lost or moved."""
