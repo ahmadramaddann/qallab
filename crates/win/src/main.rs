@@ -10,6 +10,7 @@ mod clipboard;
 mod focus;
 #[cfg(windows)]
 mod harden;
+mod help;
 #[cfg(windows)]
 mod hook;
 mod layouts;

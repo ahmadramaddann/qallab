@@ -5,6 +5,8 @@ use qallap_core::gesture::Trigger;
 use qallap_core::settings::Language;
 use qallap_core::shortcuts_doc::Refusal;
 
+use crate::help::Feature;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Lang {
     Arabic,
@@ -405,6 +407,93 @@ pub fn how_to(options: &Options, lang: Lang) -> Vec<String> {
     lines
 }
 
+/// The name on a feature's tab.
+pub fn feature_title(feature: Feature, lang: Lang) -> &'static str {
+    let (arabic, english) = match feature {
+        Feature::FixWord => ("إصلاح الكلمة", "Fix a word"),
+        Feature::Selection => ("النص المحدد", "Selection"),
+        Feature::Shortcuts => ("الاختصارات", "Shortcuts"),
+        Feature::Paste => ("اللصق", "Paste"),
+        Feature::Pause => ("الإيقاف", "Pause"),
+    };
+    match lang {
+        Lang::Arabic => arabic,
+        Lang::English => english,
+    }
+}
+
+/// The few lines under a feature's picture, naming the keys that are in use.
+pub fn help_lines(feature: Feature, options: &Options, lang: Lang) -> Vec<String> {
+    let arabic = lang == Lang::Arabic;
+    let (fix, select) = gestures(options.trigger, lang);
+    let pause = combination(options.pause);
+    match (feature, arabic) {
+        (Feature::FixWord, true) => vec![
+            format!("كتبت بلغة وأنت تريد الأخرى؟ {fix} فتنقلب الكلمة وتتبدّل اللغة."),
+            "للتراجع أعد الحركة فورًا.".to_owned(),
+            "افعلها بعد الكتابة مباشرة: النقر والأسهم وEnter تُنسي البرنامج الكلمة.".to_owned(),
+        ],
+        (Feature::FixWord, false) => vec![
+            format!(
+                "Typed in the wrong language? {}: the word is rewritten and the layout \
+                 switches.",
+                capital(&fix)
+            ),
+            "To undo, do it again at once.".to_owned(),
+            "Do it straight after typing: a click, the arrows or Enter forget the word.".to_owned(),
+        ],
+        (Feature::Selection, true) => vec![
+            format!("حدّد النص ثم {select}."),
+            "مثال: hgsghl ugd;l يصير «السلام عليكم».".to_owned(),
+        ],
+        (Feature::Selection, false) => vec![
+            format!("Select the text, then {select}."),
+            "Example: hgsghl ugd;l becomes السلام عليكم.".to_owned(),
+        ],
+        (Feature::Shortcuts, true) => vec![
+            "اكتب =d ثم مسافة فيظهر تاريخ اليوم.".to_owned(),
+            format!("لم ترد ذلك؟ {fix} فورًا فيعود ما كتبت."),
+            "أضف اختصاراتك من «اختصاراتي»، و{date} و{time} تاريخ اليوم والساعة.".to_owned(),
+        ],
+        (Feature::Shortcuts, false) => vec![
+            "Type =d then Space, and today's date appears.".to_owned(),
+            format!("Not wanted? At once, {fix}, and what you typed comes back."),
+            "Add your own on the Shortcuts tab; {date} and {time} are today's date and time."
+                .to_owned(),
+        ],
+        (Feature::Paste, arabic) => {
+            let cycle = combination(options.paste.cycle);
+            let add = combination(options.paste.add);
+            let add_line = combination(options.paste.add_line);
+            let kept = options.clips_max;
+            if arabic {
+                vec![
+                    format!("{cycle}: يلصق آخر ما نسخت، أعدها فيحلّ الأقدم."),
+                    format!("{add}: يضيف الأقدم، و{add_line}: في سطر جديد."),
+                    format!("Esc يمحو ما لصقته. يُحفظ آخر {kept} نصًا في الذاكرة فقط."),
+                ]
+            } else {
+                vec![
+                    format!("{cycle} pastes your latest copy; again for the one before."),
+                    format!("{add} adds an older one; {add_line} on a new line."),
+                    format!("Esc removes it. The last {kept} texts are kept in memory only."),
+                ]
+            }
+        }
+        (Feature::Pause, true) => vec![
+            format!("الإيقاف أو الاستئناف: {pause}، أو من قائمة الأيقونة."),
+            "الأيقونة: ق للعربية وQ للإنجليزية، ورمادية عند الإيقاف.".to_owned(),
+            "لا يعمل في كلمات المرور ولا نوافذ المدير. أوقفه قبل كلمة سر في نافذة الأوامر.".to_owned(),
+        ],
+        (Feature::Pause, false) => vec![
+            format!("Pause or resume: {pause}, or from the icon's menu."),
+            "The icon shows ق for Arabic, Q for English, and is grey when paused.".to_owned(),
+            "Not in password fields or admin windows. Pause before a password in a terminal."
+                .to_owned(),
+        ],
+    }
+}
+
 /// The first letter in upper case, to start a sentence with.
 fn capital(text: &str) -> String {
     let mut chars = text.chars();
@@ -484,6 +573,7 @@ mod tests {
     use qallap_core::settings::{Language, parse_settings};
 
     use super::*;
+    use crate::help::features;
 
     #[test]
     fn every_menu_item_has_both_languages() {
@@ -653,5 +743,49 @@ mod tests {
                 assert!(text.contains(part), "{part}");
             }
         }
+    }
+
+    #[test]
+    fn each_feature_has_at_most_three_lines_in_both_languages() {
+        for feature in features(&Options::default()) {
+            let arabic = help_lines(feature, &Options::default(), Lang::Arabic);
+            let english = help_lines(feature, &Options::default(), Lang::English);
+            assert!((1..=3).contains(&arabic.len()), "{feature:?}");
+            assert_eq!(arabic.len(), english.len(), "{feature:?}");
+            assert_ne!(arabic, english, "{feature:?}");
+            assert_ne!(
+                feature_title(feature, Lang::Arabic),
+                feature_title(feature, Lang::English)
+            );
+        }
+    }
+
+    #[test]
+    fn lines_name_the_keys_in_use() {
+        let (settings, bad) = parse_settings("trigger = f5\npause-hotkey = ctrl+alt+p");
+        assert!(bad.is_empty());
+        let paste = help_lines(Feature::Paste, &Options::default(), Lang::English).join("\n");
+        for key in [
+            "Ctrl + Alt + V",
+            "Ctrl + Alt + Shift + V",
+            "Ctrl + Alt + Shift + Enter",
+            "Esc",
+        ] {
+            assert!(paste.contains(key), "{key}: {paste}");
+        }
+        for lang in [Lang::Arabic, Lang::English] {
+            let lines = |feature| help_lines(feature, &settings.options, lang).join("\n");
+            let fix = lines(Feature::FixWord);
+            assert!(fix.contains("F5") && !fix.contains("Shift"), "{fix}");
+            assert!(lines(Feature::Selection).contains("Ctrl + "));
+            assert!(lines(Feature::Pause).contains("Ctrl + Alt + P"));
+        }
+    }
+
+    #[test]
+    fn lines_keep_the_warnings() {
+        let lines = |feature| help_lines(feature, &Options::default(), Lang::English).join("\n");
+        assert!(lines(Feature::Pause).contains("password"));
+        assert!(lines(Feature::FixWord).contains("click"));
     }
 }
