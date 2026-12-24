@@ -15,9 +15,10 @@ const TEXT = {
         'Qallap needs Arabic and English (US or UK). Add them in Keyboard settings.',
     ],
     error: [
-        'توقف قلّاب بسبب خطأ. أوقف الإضافة ثم شغّلها لإعادته.',
-        'Qallap stopped after an error. Turn the extension off and on to restart it.',
+        'توقف قلّاب بسبب خطأ.',
+        'Qallap stopped after an error.',
     ],
+    restart: ['أعد التشغيل', 'Restart'],
     unsupported: [
         'هذا الإصدار من GNOME غير مدعوم.',
         'This version of GNOME is not supported.',
@@ -30,7 +31,7 @@ function text(name) {
 
 export const Icon = GObject.registerClass(
 class QallapIcon extends PanelMenu.Button {
-    _init(onPause) {
+    _init(onPause, onRestart) {
         super._init(0.5, 'Qallap');
         this._letter = new St.Label({text: 'Q', y_align: Clutter.ActorAlign.CENTER});
         this.add_child(this._letter);
@@ -47,6 +48,11 @@ class QallapIcon extends PanelMenu.Button {
         this._status = new PopupMenu.PopupMenuItem('', {reactive: false});
         this._status.visible = false;
         this.menu.addMenuItem(this._status);
+
+        this._restart = new PopupMenu.PopupMenuItem(text('restart'));
+        this._restart.visible = false;
+        this._restart.connect('activate', () => onRestart());
+        this.menu.addMenuItem(this._restart);
     }
 
     /** The language being typed; any other layout leaves the letter as it is. */
@@ -65,5 +71,6 @@ class QallapIcon extends PanelMenu.Button {
         this._switch.visible = !stopped;
         this._status.visible = !!stopped;
         this._status.label.text = stopped ? text(stopped) : '';
+        this._restart.visible = stopped === 'error';
     }
 });

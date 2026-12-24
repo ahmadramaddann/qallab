@@ -319,7 +319,7 @@ def interrupted(p):
     for name, code in {
         "layout": "global.q.source('us')",
         "pause": f"{STATE}._hook.togglePause()",
-        "window": f"{STATE}._hook._interrupt()",
+        "click": f"{STATE}._hook._interrupt()",
         "error": f"{STATE}._hook._fail(new Error('x'))",
     }.items():
         p.reset()
@@ -331,7 +331,7 @@ def interrupted(p):
             time.sleep(0.8)
         if (got := p.result(FIXED)) != FIXED:
             seen[name] = got
-        restart(p)
+        recover(p)
     equal(seen, {})
 
 
@@ -447,6 +447,13 @@ def fixes(p):
     equal(p.result(FIXED), FIXED)
 
 
+def recover(p):
+    """Ends a pause or a stop, which turning off and on keeps on purpose."""
+    p.s.js(f"if ({BUTTON}._restart.visible) {BUTTON}._restart.activate(null);"
+           f"if ({BUTTON}._switch.state) {BUTTON}._switch.toggle(); 0")
+    restart(p)
+
+
 def restart(p, between=""):
     """Turns the extension off and on, as from GNOME's Extensions program."""
     manager = "Main.extensionManager"
@@ -524,7 +531,7 @@ def stops(p, breakage, expected):
     assert "Qallap stopped" in logged, "nothing in the log"
     for text in (WORD, FIXED, "asd", "secret"):
         assert text not in logged, "typed text in the log"
-    restart(p)
+    recover(p)
     fixes(p)
 
 
@@ -550,6 +557,8 @@ def stays_stopped_after_lock(p):
     unlock(p)
     equal(p.s.js(f"{STATE}._hook"), None)
     restart(p)
+    equal(p.s.js(f"{STATE}._hook"), None)  # still stopped
+    recover(p)
     fixes(p)
 
 
@@ -565,6 +574,7 @@ def missing_function(p):
         equal(p.result(WORD), WORD)
     finally:
         p.s.js("delete Main.inputMethod.getSurroundingText; 0")
+    # Not an error to keep: the next start looks again.
     restart(p)
     fixes(p)
 

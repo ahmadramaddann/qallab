@@ -8,6 +8,15 @@ checks the test key tables against `ToUnicodeEx` and the clipboard round trip.
 
 ## The GNOME extension
 
+`hook.js` with the real `core` and stand-ins for GNOME, in a few seconds, anywhere
+with `gjs` (CI runs it):
+
+```sh
+linux/build.sh && gjs -m linux/tests/sim/run.js
+```
+
+Then in real programs:
+
 ```sh
 linux/tests/all.sh /tmp/qallap-tests gtk,firefox
 linux/tests/all.sh /tmp/qallap-tests terminal,chromium,code,writer fix fix_typing undo_trials

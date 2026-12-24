@@ -23,6 +23,8 @@ jobs:
       # Also checks that the extension uses no network and starts no program.
       # Its tests need GNOME 50, which these machines lack: docs/testing.md.
       - run: linux/build.sh
+      - run: sudo apt-get update && sudo apt-get install -y gjs
+      - run: gjs -m linux/tests/sim/run.js
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: qallap-gnome

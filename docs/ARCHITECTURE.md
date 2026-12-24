@@ -79,14 +79,17 @@ each key before IBus and the program do. `hook.js` gives the key to `core` throu
 `crates/wasm/src/door.rs`. One fix:
 
 1. Wait until IBus has answered every earlier key, then until the program reports
-   the word before the cursor. If it does not, nothing is done. GNOME does not show
-   extensions clicks inside windows; this check is what covers them.
+   the word before the cursor. If it does not, nothing is done. A click or touch in
+   the focused window also reaches the hook, as `vfunc_reset`, and forgets the word:
+   terminals report nothing to compare with.
 2. Send Backspaces, and wait until the program reports the word gone. Text typed
    sooner can land among the letters still being erased.
 3. Once Backspaces are sent the new text is owed, and `_pay` types it: when the word is
    gone, or before anything that ends the wait, such as `core` letting the held keys go,
-   a change of window, a pause or an error. Otherwise the word would be lost. LibreOffice never reports the erasing, so there it
-   always takes that long. Terminals report nothing at all, and get 50 ms.
+   a pause or an error. If the focus leaves, the text is dropped: Mutter has already let
+   go of the field, so it would reach another one or none. LibreOffice never reports the
+   erasing, so there it always takes that long. Terminals report nothing at all, and get
+   50 ms. GTK may remove a space together with a vowel mark; the space is typed again.
 4. Change the layout and wait for GNOME to say it has, then send on the held keys,
    through IBus again.
 

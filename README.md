@@ -73,6 +73,8 @@ d, date = {date}
 - لا تطلب صلاحية المدير، ولا تقرأ جهاز لوحة المفاتيح مباشرة، ولا تعمل على شاشة القفل.
 - عند أي خطأ تتوقف وحدها وتبقى لوحة المفاتيح سليمة، وتبهت الأيقونة.
 - بعض البرامج لا تخبر أن الحقل سري، وكذلك كلمة المرور في الطرفية: **أوقفها مؤقتًا** هناك.
+- إن انتقلت إلى نافذة أو حقل آخر أثناء التحويل ضاعت الكلمة، ولا تُكتب في مكان آخر أبدًا.
+- في الطرفية تبقى الكلمة التي فيها حركات (تشكيل) كما هي.
 - مفتاح الإيقاف Ctrl + Shift + F12 يعمل والمؤشر في مكان كتابة؛ وفي غيره استعمل الأيقونة.
 - لا تعمل في برامج X11 القديمة. ويتأخر الإصلاح في LibreOffice نحو نصف ثانية.
 - الإضافة جزء من GNOME نفسه، فلا يمكن تخصيصها بقاعدة جدار حماية؛ وبدلًا من ذلك يفشل بناؤها إن استعملت الشبكة أو شغّلت برنامجًا آخر.
@@ -178,6 +180,9 @@ Arabic and English (US or UK) must both be in your keyboard settings. To remove 
 - On any error it stops by itself, leaves the keyboard working and dims its icon.
 - Some programs do not say a field is secret, and terminal password prompts cannot be
   detected: pause it there.
+- If you move to another window or field while a fix is being made, the word is lost. It
+  is never typed somewhere else.
+- In a terminal, a word typed with Arabic vowel marks is left as it is.
 - Ctrl + Shift + F12 works while the cursor is in a text field; elsewhere use the icon.
 - It does not work in old X11 programs. In LibreOffice a fix takes about half a second.
 - An extension is part of GNOME itself, so no firewall rule can be made for it alone.

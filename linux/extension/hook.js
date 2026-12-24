@@ -21,12 +21,6 @@ const BACKSPACE = 14;
 // IBus's mark on events it has already seen.
 const IGNORED_MASK = 1 << 25;
 
-// IBus's numbers for the kind of field.
-const PURPOSE_PASSWORD = 8;
-const PURPOSE_TERMINAL = 10;
-const HINT_PRIVATE = 1 << 11;
-const HINT_HIDDEN = 1 << 12;
-
 const {CONTROL_MASK, MOD1_MASK, MOD4_MASK, SHIFT_MASK, SUPER_MASK} = Clutter.ModifierType;
 const SHIFTS = [42, 54];
 // Key codes of the modifiers, and what an event's state shows for them.
@@ -38,6 +32,12 @@ const MODIFIERS = [
 ];
 const RIGHT_ALT = 100;
 const CAPS_LOCK = 58;
+
+const {PASSWORD, TERMINAL} = Clutter.InputContentPurpose;
+const SECRET = Clutter.InputContentHintFlags.HIDDEN_TEXT |
+    Clutter.InputContentHintFlags.SENSITIVE_DATA;
+// The vowel marks that GTK may remove together with a space before them.
+const MARK = /^[\u064b-\u065f\u0670]/;
 
 // How long to wait, in milliseconds.
 const WORD_SHOWN = 150; // for IBus, and then the program to report the word
@@ -57,9 +57,9 @@ export class Hook {
     static supported() {
         const im = Main.inputMethod;
         const has = (object, ...names) => names.every(n => typeof object?.[n] === 'function');
-        return has(im, 'vfunc_filter_key_event', 'vfunc_focus_out', 'notify_key_event',
-            'commit', 'getSurroundingText', 'hasPreedit') &&
-            '_purpose' in im && '_hints' in im && 'currentFocus' in im &&
+        return has(im, 'vfunc_filter_key_event', 'vfunc_focus_out', 'vfunc_reset',
+            'notify_key_event', 'commit', 'getSurroundingText', 'hasPreedit') &&
+            'contentPurpose' in im && 'contentHints' in im && 'currentFocus' in im &&
             has(getInputSourceManager(), 'connect') && has(getKeyboardManager(), 'connect') &&
             has(Clutter.get_default_backend().get_default_seat(), 'create_virtual_device');
     }
@@ -77,6 +77,7 @@ export class Hook {
         this._down = new Set(); // modifiers we saw pressed
         this._pending = 0; // events IBus has not answered
         this._own = 0; // our Backspaces still to come through
+        this._backspace = false; // the person holds Backspace down
         this._field = 0;
         this._waits = new Set();
         this._signals = [];
@@ -109,6 +110,12 @@ export class Hook {
             hook._guard(() => hook._leave());
             return original.call(this);
         });
+        // Mutter calls this at a click or touch in the focused window, and
+        // before the focus leaves it.
+        this._injections.overrideMethod(proto, 'vfunc_reset', original => function () {
+            hook._guard(() => hook._reset());
+            return original.call(this);
+        });
         im.notify_key_event = function (event, handled) {
             proto.notify_key_event.call(this, event, handled);
             hook._pending = Math.max(0, hook._pending - 1);
@@ -119,9 +126,10 @@ export class Hook {
             this._reports++;
             this._wake();
         });
-        // GNOME does not show extensions clicks inside a window. Those are
-        // caught by comparing what is before the cursor with the word.
-        this._connect(global.display, 'notify::focus-window', () => this._interrupt());
+        this._connect(global.display, 'notify::focus-window', () => {
+            this._forsake();
+            this._interrupt();
+        });
         this._connect(this._sources, 'current-source-changed', () => {
             if (!this._switching)
                 this._interrupt();
@@ -213,10 +221,13 @@ export class Hook {
         this._guard(() => {
             const code = event.get_key_code() - 8;
             const down = event.type() === Clutter.EventType.KEY_PRESS;
-            if (this._own > 0 && code === BACKSPACE) {
-                this._own--;
-                answer = this._pass(event);
-                return;
+            if (code === BACKSPACE) {
+                if (this._own > 0) {
+                    this._own--;
+                    answer = this._pass(event);
+                    return;
+                }
+                this._backspace = down;
             }
             if (!SHIFTS.includes(code))
                 this._typed = null;
@@ -261,11 +272,12 @@ export class Hook {
     }
 
     _updateField() {
-        const {_purpose: purpose, _hints: hints} = Main.inputMethod;
+        // Mutter's own values: GNOME's copies are cleared when IBus restarts.
+        const {contentPurpose: purpose, contentHints: hints} = Main.inputMethod;
         let field = 0;
-        if (purpose === PURPOSE_PASSWORD || hints & (HINT_PRIVATE | HINT_HIDDEN))
+        if (purpose === PASSWORD || hints & SECRET)
             field = 1;
-        else if (purpose === PURPOSE_TERMINAL)
+        else if (purpose === TERMINAL)
             field = 2;
         if (field !== this._field) {
             this._field = field;
@@ -303,10 +315,27 @@ export class Hook {
         return unknown;
     }
 
+    /** A click or touch: the cursor may be anywhere now. */
+    _reset() {
+        // A word being erased still gets its new text.
+        if (!this._owed)
+            this._interrupt();
+    }
+
+    /**
+     * The focus is leaving. Text still owed is dropped: typed now it would
+     * reach another field, or none.
+     */
+    _forsake() {
+        this._owed = null;
+    }
+
     /** The keyboard goes elsewhere, and releases may be made there. */
     _leave() {
+        this._forsake();
         this._interrupt();
         this._own = 0;
+        this._backspace = false;
         if (!this._core.busy()) {
             this._down.clear();
             this._core.releaseAll();
@@ -431,7 +460,7 @@ export class Hook {
         if (!owed || !Main.inputMethod.currentFocus)
             return;
         const report = this._report();
-        Main.inputMethod.commit(owed.text);
+        Main.inputMethod.commit(this._lost(owed) + owed.text);
         this._typed = {text: owed.text, left: owed.left, report};
         if (owed.layout !== 0 && owed.layout !== this._layout())
             this._switchLayout(owed.layout);
@@ -453,10 +482,12 @@ export class Hook {
         // Backspaces must come after every key still in IBus.
         if (!await this._until(() => this._pending === 0, WORD_SHOWN, live) || !live())
             return abandon('abandoned');
-        // With Ctrl held Backspace erases more than one letter.
-        if (!im.currentFocus || im.hasPreedit() || this._chord())
+        // With Ctrl held Backspace erases more than one letter, and while the
+        // person holds Backspace ours are dropped.
+        if (!im.currentFocus || im.hasPreedit() || this._chord() || this._backspace)
             return abandon('refused');
         let left = null;
+        let kept = null; // all that should be left, if GTK may erase more
         let stale = false;
         if (this._before() !== null) {
             const word = [...job.was];
@@ -470,14 +501,16 @@ export class Hook {
             if (word.length > 0 && !await this._until(shown, wait, live))
                 return abandon('refused');
             const text = this._before();
-            if (text === null || this._chord())
+            if (text === null || this._chord() || this._backspace)
                 return abandon('refused');
             stale = stale();
             left = stale ? this._typed.left
                 : text.slice(0, text.length - job.erase).slice(-COMPARED).join('');
+            if (!stale && MARK.test(job.was))
+                kept = text.slice(0, text.length - job.erase).join('');
         }
 
-        this._owed = {text: job.text, layout: job.layout, left};
+        this._owed = {text: job.text, layout: job.layout, left, kept, reports: this._reports};
         this._own = job.erase * 2;
         for (let i = 0; i < job.erase; i++) {
             const time = GLib.get_monotonic_time();
@@ -492,9 +525,10 @@ export class Hook {
         await this._until(() => sent() || late(), WORD_GONE, live);
         // A report that was already out of date must be a new one to count.
         const reports = this._reports;
+        const short = () => this._owed !== null && this._lost(this._owed) !== '';
         // Where the word had a line to itself, Firefox then reports the line above.
         const above = () => left === '' && this._before()?.at(-1) === '\n';
-        const gone = () => this._endsWith(left) && (!stale || this._reports !== reports) || !stale && above();
+        const gone = () => this._endsWith(left) && (!stale || this._reports !== reports) || !stale && above() || short();
         if (left === null)
             await this._until(late, NO_REPORT, live);
         else
@@ -508,6 +542,20 @@ export class Hook {
             await this._layoutChange;
         if (live())
             this._run(this._core.done(job.ticket, now()));
+    }
+
+    /**
+     * The space that GTK removed together with a vowel mark, to be typed
+     * again, or nothing.
+     */
+    _lost({kept, reports}) {
+        if (kept === null || this._reports === reports)
+            return '';
+        const now = this._before()?.join('');
+        if (now === undefined || !kept.startsWith(now))
+            return '';
+        const missing = kept.slice(now.length);
+        return /^\s$/.test(missing) ? missing : '';
     }
 
     /**

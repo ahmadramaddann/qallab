@@ -62,8 +62,8 @@ Firefox) 40 fixes undone:
   neither.
 - Programs that answer slowly, as Firefox does for some seconds after it starts,
   are left alone: nothing is erased.
-- GNOME does not show extensions clicks inside windows. Comparing the text before
-  the cursor covers them.
+- A click inside a window reaches extensions only as the input method's
+  `vfunc_reset` (found in review; the first version missed it).
 - Not tried: Ptyxis, VS Code's own terminal, LibreOffice Calc.
 
 ## Parts
@@ -90,8 +90,7 @@ linux/tests        the hidden-session tests, made from the experiments
 1. Each key goes to `Session`, then on to the program as usual.
 2. The second Shift release completes the gesture. New keys are held.
 3. If the program reports its text and the text before the cursor does not end
-   with the remembered word, nothing is done. This also covers clicks that moved
-   the cursor.
+   with the remembered word, nothing is done.
 4. Backspaces are sent behind any keys still in IBus.
 5. When the program reports the word gone, the new text is typed and the layout
    switched. If it reports text but the word is not gone in time, the new text is

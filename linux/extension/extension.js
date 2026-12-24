@@ -12,14 +12,14 @@ export default class Qallap extends Extension {
     }
 
     enable() {
-        // Kept while the screen is locked, when GNOME turns extensions off:
-        // unlocking must neither end a pause nor try again after an error.
+        // Turning off and on must neither end a pause nor try again after an
+        // error.
         this._paused ??= false;
         this._stopped ??= null;
         this._hook = null;
         this._pair = '';
 
-        this._icon = new Icon(() => this._hook?.togglePause());
+        this._icon = new Icon(() => this._hook?.togglePause(), () => this._restart());
         Main.panel.addToStatusArea(this.uuid, this._icon);
         this._sources = getInputSourceManager();
         this._signals = [
@@ -38,8 +38,14 @@ export default class Qallap extends Extension {
         this._stop();
         this._icon.destroy();
         this._icon = null;
-        if (!Main.sessionMode.isLocked)
-            this._paused = this._stopped = null;
+        // _paused and _stopped are kept: GNOME turns extensions off and on by
+        // itself, at the lock screen and when another one is turned off.
+    }
+
+    /** Tries again after an error, when asked to from the menu. */
+    _restart() {
+        this._stopped = null;
+        this._start();
     }
 
     _showLayout() {
@@ -52,7 +58,7 @@ export default class Qallap extends Extension {
 
     /** Runs with Arabic and the first English layout the user has. */
     _start() {
-        if (this._stopped === null || this._stopped === 'layouts')
+        if (this._stopped !== 'error')
             this._startWith(this._findPair());
         this._showState();
     }

@@ -1,0 +1,317 @@
+// Fast tests of hook.js with the real core, no GNOME session needed:
+//   gjs -m linux/tests/sim/run.js [CASE...]
+import GLib from 'gi://GLib';
+import System from 'system';
+
+import {Field, World, WORD, BACKSPACE} from './world.js';
+
+const here = GLib.path_get_dirname(import.meta.url.replace('file://', ''));
+const root = GLib.build_filenamev([here, '../../..']);
+const target = GLib.getenv('CARGO_TARGET_DIR') ?? `${root}/target`;
+const wasm = `${target}/wasm32-unknown-unknown/release/qallap_wasm.wasm`;
+
+// hook.js and extension.js as they are, but for what they import from GNOME.
+const staging = GLib.dir_make_tmp('qallap-sim-XXXXXX');
+const read = path => new TextDecoder().decode(GLib.file_get_contents(path)[1]);
+for (const name of ['core.js', 'hook.js', 'extension.js']) {
+    let source = read(`${root}/linux/extension/${name}`);
+    if (name !== 'core.js') {
+        source = source.replace(
+            /^import (.+?) from '(?:gi:\/\/|resource:\/\/\/)[^']+';$/gm,
+            (_, what) => {
+                const names = what.replace(/^\* as /, '').replace(/[{}]/g, '');
+                return `const {${names}} = globalThis.stubs;`;
+            }).replace("'./icon.js'", "'./icon-stub.js'");
+    }
+    GLib.file_set_contents(`${staging}/${name}`, source);
+}
+GLib.file_set_contents(`${staging}/icon-stub.js`,
+    'export const Icon = globalThis.stubs.Icon;\n');
+
+let world;
+// The modules take their imports once, so these look up the world of the case.
+let current;
+const lazy = name => new Proxy(function () {}, {
+    get: (_, key) => current[name][key],
+    apply: (_, __, args) => current[name](...args),
+    construct: (_, args) => new current[name](...args),
+});
+globalThis.stubs = Object.fromEntries(['Clutter', 'GLib', 'InjectionManager', 'Main',
+    'getInputSourceManager', 'getKeyboardManager', 'Icon', 'Extension']
+    .map(name => [name, lazy(name)]));
+globalThis.stubs.Extension = class {
+    path = staging;
+};
+
+class Icon {
+    constructor(onPause, onRestart) {
+        Object.assign(this, {onPause, onRestart});
+        world.icon = this;
+    }
+    showLayout() {}
+    showState(paused, stopped) {
+        Object.assign(this, {paused, stopped});
+    }
+    destroy() {}
+}
+
+function newWorld() {
+    world = new World();
+    current = {...world.stubs(), Icon};
+    globalThis.global = world.global;
+    Object.defineProperty(globalThis, 'global', {value: world.global, configurable: true, writable: true});
+    return world;
+}
+
+newWorld();
+const {Core} = await import(`file://${staging}/core.js`);
+const {Hook} = await import(`file://${staging}/hook.js`);
+const {default: Qallap} = await import(`file://${staging}/extension.js`);
+
+let hook = null;
+function start(field = new Field()) {
+    newWorld();
+    hook = new Hook(new Core(wasm, 'us', 'ara'), {
+        onPaused() {},
+        onError() {
+            throw new Error('the hook stopped');
+        },
+    });
+    hook.enable();
+    world.focus(field);
+    return field;
+}
+
+function equal(got, expected, what = 'text') {
+    if (got !== expected)
+        throw new Error(`${what}: ${JSON.stringify(got)}, not ${JSON.stringify(expected)}`);
+}
+
+async function typed(field, codes = WORD) {
+    await world.run(50);
+    await world.tap(...codes);
+    await world.run(100);
+}
+
+async function fixed(field) {
+    await world.gesture();
+    await world.run();
+}
+
+/** A program that has not yet said that the word is gone. */
+async function gestureThenFreeze(field) {
+    await typed(field);
+    field.delay = 100000;
+    await world.gesture();
+    await world.run(100);
+    equal(field.text, '', 'the word was not erased yet');
+}
+
+const cases = {
+    async fix() {
+        const field = start();
+        await typed(field);
+        await fixed(field);
+        equal(field.text, 'مرحبا');
+    },
+    async fix_blind() {
+        const field = start(new Field({reports: false}));
+        await typed(field);
+        await fixed(field);
+        equal(field.text, 'مرحبا');
+    },
+
+    // LIN-1
+    async other_field_during_a_fix() {
+        const field = start();
+        const other = new Field();
+        await gestureThenFreeze(field);
+        world.focus(other);
+        await world.run();
+        equal(other.text, '', 'the other field');
+        equal(world.sources.currentSource.id, 'us', 'the layout');
+    },
+    async no_field_during_a_fix() {
+        const field = start();
+        await gestureThenFreeze(field);
+        world.focus(null);
+        await world.run(20);
+        world.focus(field);
+        await world.run();
+        equal(field.text, '');
+    },
+
+    // LIN-2
+    async marks_in_gtk() {
+        const field = start(new Field({erase: 'gtk'}));
+        await typed(field, [24, 49, 18, 57]); // "one "
+        world.language('ara');
+        await world.run(20);
+        await world.shifted(17);
+        await typed(field, [35, 30, 20]);
+        await fixed(field);
+        equal(field.text, 'one What');
+    },
+    async marks_elsewhere() {
+        const field = start();
+        await typed(field, [24, 49, 18, 57]);
+        world.language('ara');
+        await world.run(20);
+        await world.shifted(17);
+        await typed(field, [35, 30, 20]);
+        await fixed(field);
+        equal(field.text, 'one What');
+    },
+    async marks_in_a_terminal() {
+        const field = start(new Field({erase: 'cluster', reports: false, purpose: 12}));
+        await typed(field, [24, 49, 18, 57]);
+        world.language('ara');
+        await world.run(20);
+        await typed(field, [35]);
+        await world.shifted(30);
+        await typed(field, [20]);
+        const before = field.text;
+        await fixed(field);
+        equal(field.text, before);
+    },
+
+    // LIN-3
+    async click_without_reports() {
+        const field = start(new Field({reports: false}));
+        field.insert('rm -r old ');
+        await typed(field);
+        const before = field.text;
+        world.click(3);
+        await world.run(50);
+        await fixed(field);
+        equal(field.text, before);
+    },
+    async fix_after_a_click() {
+        const field = start();
+        await typed(field, [57]);
+        world.click(1);
+        await typed(field);
+        await fixed(field);
+        equal(field.text, ' مرحبا');
+    },
+    async click_while_erasing() {
+        const field = start();
+        await typed(field);
+        field.delay = 200;
+        await world.gesture();
+        await world.run(250);
+        world.click(0);
+        await world.run();
+        equal(field.text, 'مرحبا');
+    },
+
+    // LIN-4
+    async backspace_just_after_the_gesture() {
+        const field = start();
+        await world.run(50);
+        await world.tap(...WORD.slice(0, 4));
+        await world.run(100);
+        field.delay = 100;
+        await world.tap(WORD[4]);
+        await world.gesture();
+        await world.run(3);
+        world.key(BACKSPACE, true);
+        await world.run(80);
+        world.key(BACKSPACE, false);
+        await world.run();
+        equal(world.stuck.has(BACKSPACE), false, 'Backspace stuck down');
+        equal(field.text, 'lvpf');
+    },
+    async fix_after_backspace_left_elsewhere() {
+        const field = start();
+        await typed(field);
+        world.key(BACKSPACE, true);
+        await world.run(20);
+        world.focus(null);
+        world.key(BACKSPACE, false);
+        await world.run(20);
+        world.focus(field);
+        await typed(field, [57, ...WORD]);
+        await fixed(field);
+        equal(field.text, 'lvpf مرحبا');
+    },
+
+    // LIN-6
+    async password_after_ibus_restarts() {
+        const field = start(new Field({purpose: 8, reports: false}));
+        // GNOME clears its own copy, and Mutter does not send it again.
+        world.im._purpose = world.im._hints = 0;
+        await typed(field);
+        await fixed(field);
+        equal(field.text, 'lvpfh');
+    },
+    async hidden_text() {
+        const field = start(new Field({hints: 64, reports: false}));
+        await typed(field);
+        await fixed(field);
+        equal(field.text, 'lvpfh');
+    },
+
+    // LIN-5
+    async pause_survives_off_and_on() {
+        newWorld();
+        const extension = new Qallap();
+        extension.newCore = (a, b) => new Core(wasm, a, b);
+        extension.enable();
+        world.icon.onPause();
+        equal(world.icon.paused, true, 'paused');
+        // GNOME does this when another extension is turned off.
+        extension.disable();
+        extension.enable();
+        equal(world.icon.paused, true, 'paused after');
+        extension.disable();
+    },
+    async unsupported_is_looked_for_again() {
+        newWorld();
+        const extension = new Qallap();
+        extension.newCore = (a, b) => new Core(wasm, a, b);
+        world.im.hasPreedit = undefined;
+        extension.enable();
+        equal(world.icon.stopped, 'unsupported', 'stopped');
+        extension.disable();
+        delete world.im.hasPreedit;
+        extension.enable();
+        equal(world.icon.stopped, null, 'stopped after');
+        extension.disable();
+    },
+    async error_survives_off_and_on() {
+        newWorld();
+        const extension = new Qallap();
+        let cores = 0;
+        extension.newCore = (a, b) => {
+            if (++cores === 1)
+                throw new Error('broken');
+            return new Core(wasm, a, b);
+        };
+        extension.enable();
+        equal(world.icon.stopped, 'error', 'stopped');
+        extension.disable();
+        extension.enable();
+        equal(cores, 1, 'tries');
+        world.icon.onRestart();
+        equal(world.icon.stopped, null, 'stopped after restarting');
+        extension.disable();
+    },
+};
+
+const wanted = ARGV.length ? ARGV : Object.keys(cases);
+let failed = 0;
+for (const name of wanted) {
+    try {
+        await cases[name]();
+        print(`ok    ${name}`);
+    } catch (error) {
+        failed++;
+        print(`FAIL  ${name}: ${error.message}`);
+    }
+}
+for (const name of ['core.js', 'hook.js', 'extension.js', 'icon-stub.js'])
+    GLib.unlink(`${staging}/${name}`);
+GLib.rmdir(staging);
+print(`${wanted.length - failed} of ${wanted.length} passed`);
+System.exit(failed ? 1 : 0);
