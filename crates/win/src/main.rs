@@ -20,6 +20,7 @@ mod paths;
 mod res;
 mod selection;
 mod send;
+mod sticky;
 mod strings;
 #[cfg(windows)]
 mod tray;
