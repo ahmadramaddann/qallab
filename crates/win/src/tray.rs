@@ -579,7 +579,7 @@ pub fn run(
     let _ = ready.send(window.0 as isize);
     clipboard::listen(window.0 as isize);
     if let Some(dir) = paths::data_dir()
-        && paths::first_start(&dir)
+        && paths::welcome_due(&dir, env!("CARGO_PKG_VERSION"))
     {
         window::show(Some(Tab::HowTo), lang);
     }

@@ -68,15 +68,12 @@ pub const SETTINGS_EXAMPLE: &str = "\
 # language = auto
 ";
 
-/// Whether this is the first start with this folder, noting that it has now
-/// happened. A folder that cannot be written is never a first start, so the
-/// intro cannot come back every time.
-pub fn first_start(dir: &Path) -> bool {
-    OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(dir.join("welcomed"))
-        .is_ok()
+/// Whether the window should open by itself: after installing, and once after
+/// each update. Notes `version` in the folder. A folder that cannot be written
+/// is never due, so the window cannot come back every time.
+pub fn welcome_due(dir: &Path, version: &str) -> bool {
+    let mark = dir.join("welcomed");
+    fs::read_to_string(&mark).ok().as_deref() != Some(version) && fs::write(&mark, version).is_ok()
 }
 
 /// The settings text with the menu language set, everything else as it was.
@@ -459,11 +456,17 @@ mod tests {
     }
 
     #[test]
-    fn the_first_start_happens_once() {
-        let folder = Folder::new("first");
-        assert!(first_start(&folder.0));
-        assert!(!first_start(&folder.0));
-        assert!(!first_start(&folder.0.join("absent")));
+    fn the_window_is_due_once_after_installing_and_after_an_update() {
+        let folder = Folder::new("welcome");
+        assert!(welcome_due(&folder.0, "0.2.3"));
+        assert!(!welcome_due(&folder.0, "0.2.3"));
+        assert!(welcome_due(&folder.0, "0.2.4"));
+        assert!(!welcome_due(&folder.0, "0.2.4"));
+        // 0.2.3 and earlier left the file empty.
+        fs::write(folder.0.join("welcomed"), "").unwrap();
+        assert!(welcome_due(&folder.0, "0.2.3"));
+        assert!(!welcome_due(&folder.0, "0.2.3"));
+        assert!(!welcome_due(&folder.0.join("absent"), "0.2.3"));
     }
 
     #[test]
