@@ -62,8 +62,14 @@ the last word, a selection, shortcuts, and pause with the icon.
   Windows has the same line.
 - Other lines say what the Windows ones say, adjusted where Ubuntu differs (no
   paste history; Firefox does not report Ctrl+A).
-- One item in the icon's menu opens it: "اختصاراتي والشرح". It does not open by
-  itself after installing. *(call)*
+- One item in the icon's menu opens it: "اختصاراتي والشرح".
+- It also opens by itself after installing (the first login with Qallap), on "How
+  to use", as the author asked. It does the same once after each update, as on
+  Windows. *(call)*
+- To know whether it has been shown, the extension reads
+  `~/.config/qallap/welcomed`, which holds the version last shown; only the window
+  writes it. The extension asks for the window at most once per login, so a file
+  that cannot be written does not bring it back again and again. *(call)*
 - Editing goes through `core`'s `shortcuts_doc`, so comments, unknown lines and
   order are kept. If the file changed since it was loaded, the window reloads it
   and does not save over it. A failed save says so and keeps what was typed.
@@ -84,8 +90,8 @@ Later, with its own design. Until then there is no tab for it.
 ## Safety
 
 - The files GNOME Shell loads stay as limited as now: they may read the shortcuts
-  file, never write. Only the window's files may write, and only Qallap's two
-  files. The module check enforces both lists and that Shell files do not import
+  file, never write. Only the window's files may write, and only Qallap's three
+  files (shortcuts, settings, `welcomed`). The module check enforces both lists and that Shell files do not import
   window files.
 - Nothing typed in the try box is saved. No network, no other program started.
 
