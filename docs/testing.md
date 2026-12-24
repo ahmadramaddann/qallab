@@ -41,6 +41,7 @@ Then by hand on the real desktop, with `gswitch` stopped and made-up text. Type
 | Chromium or Chrome | |
 | Password fields in Firefox, Settings and the unlock prompt: nothing happens | |
 | Click elsewhere, then double Shift: nothing changes | |
+| Select, keep Ctrl held, double Shift: converted at once (Firefox: select with the mouse or Shift + arrows) | |
 | Super+Space and Alt+Tab, then a fix: works, no stuck key | |
 | Lock and unlock, sleep and wake: works, no stuck key; a pause is still on | |
 | The icon shows ق / Q and dims when paused; its menu reads well in Arabic | |
@@ -75,6 +76,7 @@ a fix → nothing lost or doubled.
 
 | Check | Win 10 | Win 11 |
 |---|---|---|
+| Keep Ctrl held: the text changes at the second tap, in WhatsApp, Firefox and Claude too | | |
 | Line in Notepad, Word, Excel cell, Edge address bar, Explorer rename | | |
 | Two lines in a chat box: becomes two lines, **not sent** | | |
 | Nothing selected in VS Code: nothing happens | | |

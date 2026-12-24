@@ -7,6 +7,7 @@
 //! 2, ticket, count; then for each held key: code | down << 16
 //! 3, ticket, 1 if now paused
 //! 4, ticket, length of text; text
+//! 5, ticket; then answer with the selected text
 //! ```
 
 use std::collections::HashSet;
@@ -194,6 +195,17 @@ impl Door {
         }
     }
 
+    /// The text selected when job `id` asked for it, or nothing.
+    pub fn selection(&mut self, id: u32, text: &str, ms: f64) {
+        self.out.clear();
+        if id == self.live() {
+            let job = self
+                .session
+                .selection_answer(self.session.live(), text, ms as u64);
+            self.answer(job, ms);
+        }
+    }
+
     /// Forgets which keys are down: their releases were not seen.
     pub fn release_all(&mut self) {
         self.out.clear();
@@ -226,7 +238,6 @@ impl Door {
                     };
                     self.session.lookup_answer(id, &[], time, now)
                 }
-                Work::ReadSelection => self.session.selection_answer(id, "", now),
                 other => return self.write(id, other),
             };
         }
@@ -250,8 +261,14 @@ impl Door {
                 }
             }
             Work::Paused(paused) => self.words(&[3, id, u32::from(paused)]),
+            Work::ReadSelection(_) => {
+                // Here the selection is read and typed over through the input
+                // method, which held keys do not touch: none are let go.
+                self.session.forget_lifted();
+                self.words(&[5, id]);
+            }
             // Only paste history asks for these, and it is off.
-            Work::Paste { .. } | Work::Mask | Work::Lookup | Work::ReadSelection => {}
+            Work::Paste { .. } | Work::Mask | Work::Lookup => {}
         }
     }
 
@@ -295,6 +312,7 @@ mod tests {
         },
         Paused(bool),
         Commit(String),
+        Select(u32),
     }
 
     struct Desk {
@@ -351,6 +369,7 @@ mod tests {
                 },
                 3 => Seen::Paused(word(2) == 1),
                 4 => Seen::Commit(text(12, word(2))),
+                5 => Seen::Select(word(1)),
                 other => panic!("unknown job {other}"),
             })
         }
@@ -385,6 +404,47 @@ mod tests {
         assert_eq!(typed(ARA, 0x23, false), "ا");
         assert_eq!(typed(US, 0x2B, false), "\\");
         assert_eq!(typed(2, 0x04, true), "£");
+    }
+
+    #[test]
+    fn a_selection_is_asked_for_and_answered_while_ctrl_is_held() {
+        const CTRL: u32 = 29;
+        const C: u32 = 46;
+        let mut d = Desk::new();
+        d.key(CTRL, true, 0, US);
+        d.taps(&[SHIFT, SHIFT], US);
+        let Some(Seen::Select(ticket)) = d.seen() else {
+            panic!("not asked: {:?}", d.seen());
+        };
+        d.door.selection(ticket, "lvpfh", d.ms);
+        let Some(Seen::Replace {
+            ticket,
+            erase,
+            layout,
+            text,
+            ..
+        }) = d.seen()
+        else {
+            panic!("no replacement");
+        };
+        assert_eq!((erase, layout, text.as_str()), (0, ARA, "مرحبا"));
+        d.door.done(ticket, d.ms);
+        // Ctrl never went up for the program, so Ctrl+C is not held back.
+        assert_eq!(d.key(C, true, 0, ARA), PASS);
+        assert_eq!(d.seen(), None);
+    }
+
+    #[test]
+    fn a_late_selection_is_ignored() {
+        let mut d = Desk::new();
+        d.key(29, true, 0, US);
+        d.taps(&[SHIFT, SHIFT], US);
+        let Some(Seen::Select(ticket)) = d.seen() else {
+            panic!("not asked");
+        };
+        d.door.interrupt(d.ms);
+        d.door.selection(ticket, "lvpfh", d.ms);
+        assert_eq!(d.seen(), None);
     }
 
     #[test]
@@ -488,16 +548,10 @@ mod tests {
     }
 
     #[test]
-    fn selection_and_lookup_never_leave_the_door() {
-        // Double Shift with Ctrl held asks to read the selection, and Shift
-        // then Space or similar could ask for a shortcut.
+    fn a_shortcut_lookup_never_leaves_the_door() {
+        // Shortcuts are not offered here: the question is answered at once.
         let mut d = Desk::new();
-        d.key(29, true, 0, US);
-        d.taps(&[SHIFT, SHIFT], US);
-        d.key(29, false, 0, US);
-        assert_eq!(d.seen(), None);
-        assert!(!d.door.busy());
-        d.taps(&[30, 57], US);
+        d.taps(&[13, 30, 57], US);
         assert_eq!(d.seen(), None);
         assert!(!d.door.busy());
     }

@@ -57,6 +57,10 @@ before the limit, the job is given up and they are sent on while the gate is
 still closed, so newer keys queue behind them. A click or change of window
 cancels the job and releases the keys.
 
+A selection fix (Ctrl + double Shift) is asked for at the second tap, with Ctrl
+still held: the job carries the releases, the worker sends them, and only then
+copies with Ctrl + Insert.
+
 ## One paste
 
 A paste key is pressed while Ctrl and Alt are held, and a pasted item can be long.
@@ -72,6 +76,11 @@ A paste key is pressed while Ctrl and Alt are held, and a pasted item can be lon
   ends it at once.
 
 ## On GNOME
+
+A selection is not copied. The extension takes it from the text the program reports
+around its cursor or, if that shows none, from the primary selection, and only while
+no key, click or change of window has followed it. The new text is committed over it
+through the input method, so no key is let go or erased.
 
 The extension replaces `vfunc_filter_key_event` of GNOME's input method, so it sees
 each key before IBus and the program do. `hook.js` gives the key to `core` through

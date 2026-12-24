@@ -100,7 +100,7 @@ fn a_long_selection_has_time_to_be_typed() {
     run.tap(scan::LSHIFT);
     run.event(scan::CTRL, false, Origin::Keyboard);
     let ask = run.jobs.remove(0);
-    assert_eq!(ask.work, Work::ReadSelection);
+    assert!(matches!(ask.work, Work::ReadSelection(_)));
     let typing = run
         .session
         .selection_answer(ask.ticket, &"hello ".repeat(800), run.ms)

@@ -36,7 +36,8 @@ pub enum Work {
     /// Read the shortcuts, then call [`Session::lookup_answer`].
     Lookup,
     /// Read the selection, then call [`Session::selection_answer`].
-    ReadSelection,
+    /// Send these releases, then read the selected text.
+    ReadSelection(Vec<KeyInput>),
     /// Show that Qallap was paused or resumed.
     Paused(bool),
     /// Send a key that does nothing: a paste key was swallowed, and without it
@@ -312,7 +313,7 @@ impl Session {
                 self.query = Some(query);
                 Work::Lookup
             }
-            Action::ReadSelection => Work::ReadSelection,
+            Action::ReadSelection => Work::ReadSelection(self.gate.lift()),
         };
         self.ticket += 1;
         self.busy = true;

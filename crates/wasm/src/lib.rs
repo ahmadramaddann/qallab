@@ -69,6 +69,29 @@ pub extern "C" fn qallap_abandon(ticket: u32, ms: f64) {
     with(|door| door.abandon(ticket, ms));
 }
 
+thread_local! {
+    static TEXT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Makes room for `length` bytes of UTF-8 to be handed to the next call that
+/// reads text, and returns where to write them.
+#[unsafe(no_mangle)]
+pub extern "C" fn qallap_text(length: usize) -> *mut u8 {
+    TEXT.with_borrow_mut(|text| {
+        text.clear();
+        text.resize(length, 0);
+        text.as_mut_ptr()
+    })
+}
+
+/// Answers job `ticket` with the selected text written at [`qallap_text`].
+#[unsafe(no_mangle)]
+pub extern "C" fn qallap_selection(ticket: u32, ms: f64) {
+    let bytes = TEXT.take();
+    let text = String::from_utf8_lossy(&bytes);
+    with(|door| door.selection(ticket, &text, ms));
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn qallap_release_all() {
     with(Door::release_all);

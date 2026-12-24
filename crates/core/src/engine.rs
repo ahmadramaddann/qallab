@@ -253,7 +253,7 @@ pub struct Engine {
     waiting: Option<Waiting>,
     /// The paste sequence in progress.
     paste: Option<Sequence>,
-    /// Selection gesture made; waiting for Ctrl and Shift to be released.
+    /// Selection gesture made; not yet asked for.
     selection_wanted: bool,
     /// [`Action::ReadSelection`] sent; waiting for the text.
     selection_asked: bool,
@@ -769,10 +769,10 @@ impl Engine {
         }
     }
 
-    /// Reading the selection has to wait until Ctrl and Shift are up, or they
-    /// would combine with what is sent to the program.
+    /// Asked at once, with the keys of the gesture still held: whoever reads
+    /// the selection lets go of them for the program first.
     fn ready_selection(&mut self) -> Option<Action> {
-        if !self.selection_wanted || self.holds(Modifier::Ctrl) || self.holds(Modifier::Shift) {
+        if !self.selection_wanted {
             return None;
         }
         self.selection_wanted = false;

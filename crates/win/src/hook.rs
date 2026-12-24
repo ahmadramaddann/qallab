@@ -339,10 +339,14 @@ impl State {
                     let ticket = job.ticket;
                     let _ = self.links.worker.send(WorkerJob::Lookup { ticket });
                 }
-                Work::ReadSelection => {
+                Work::ReadSelection(lift) => {
                     let ticket = job.ticket;
                     let window = util::foreground();
-                    let job = WorkerJob::ReadSelection { ticket, window };
+                    let job = WorkerJob::ReadSelection {
+                        ticket,
+                        window,
+                        lift,
+                    };
                     let _ = self.links.worker.send(job);
                 }
             }

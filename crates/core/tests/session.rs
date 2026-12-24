@@ -170,9 +170,15 @@ impl Rig {
             Work::Lookup => self
                 .session
                 .lookup_answer(ticket, &self.shortcuts, now(), self.time),
-            Work::ReadSelection => self
-                .session
-                .selection_answer(ticket, &self.selected, self.time),
+            Work::ReadSelection(lift) => {
+                assert!(lift.iter().all(|k| !k.down), "lifting is letting go");
+                self.held.retain(|&h| {
+                    lift.iter()
+                        .all(|k| h != k.scan + u16::from(k.extended) * 0x100)
+                });
+                self.session
+                    .selection_answer(ticket, &self.selected, self.time)
+            }
             Work::Paused(_) | Work::Mask => None,
         };
         self.jobs.extend(next);
@@ -243,6 +249,25 @@ fn a_selection_is_read_and_replaced() {
     r.up(CTRL);
     r.run_all();
     assert_eq!((r.text.as_str(), r.layout), ("hello", US));
+}
+
+/// Ctrl is let go for the program, so that the copy and the typing that follow
+/// are not taken for shortcuts.
+#[test]
+fn a_selection_is_fixed_while_ctrl_is_held() {
+    let mut r = Rig::new();
+    r.selected = "اثممخ".to_owned();
+    r.down(CTRL);
+    r.double_shift();
+    let job = r.jobs.front().expect("asked at the second tap");
+    let Work::ReadSelection(lift) = &job.work else {
+        panic!("{job:?}");
+    };
+    let lifted: Vec<(u16, bool)> = lift.iter().map(|k| (k.scan, k.down)).collect();
+    assert_eq!(lifted, [(CTRL, false)]);
+    r.run_all();
+    assert_eq!((r.text.as_str(), r.layout), ("hello", US));
+    r.up(CTRL);
 }
 
 #[test]
