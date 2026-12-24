@@ -7,6 +7,10 @@ All notable changes to Qallab are listed here.
 - **Ubuntu 26.04 (GNOME 50, Wayland), first stage:** a GNOME extension that fixes
   the last word with a double Shift, undoes it, and can be paused. Shortcuts,
   selections, paste history and the window are not in it yet.
+- **Windows:** "How to use" has a tab for each feature, with a small moving
+  picture, and opens after an update too.
+- **Windows:** a warning about the five-Shift Sticky Keys question, with a button
+  that turns that shortcut off and back on.
 - In terminals, a word or shortcut with Arabic vowel marks is left as it is: some
   shells erase a letter and its mark together, which took away text before it.
 

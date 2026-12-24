@@ -143,6 +143,22 @@ Copy three lines first. Keep Ctrl+Alt held between presses.
 | Start with Windows: starts after sign-in | | |
 | Install: firewall rule `Qallap block` exists. Uninstall: it is gone, your files stay | | |
 
+### How to use: tabs, pictures and Sticky Keys
+
+| Check | Win 10 | Win 11 |
+|---|---|---|
+| Five tabs in each language; each picture moves, loops and matches the lines under it | | |
+| Arabic: tab order and boxes read right to left, no letters drawn backwards, keys read "Ctrl + Shift" | | |
+| At 100% and 150% scaling nothing is cut off or overlaps | | |
+| Windows animation effects off: a still before and after; on again: moves, without reopening | | |
+| Window minimized or on the shortcuts page: Qallap uses no processor time | | |
+| Five Shifts ask about Sticky Keys; after the button they do not; after turning it back they do | | |
+| Sticky Keys already on: no warning and no button | | |
+| Keyboard only: Tab reaches the tabs, arrows move between them, the button works and keeps focus | | |
+| Screen reader: the tabs and lines are read | | |
+| Upgrade from 0.2.3: the window opens once, not on the next start | | |
+| `paste-history-size = 0`: no paste tab, also when saved while it is open | | |
+
 ### Window, intro and icon (0.2.0)
 
 | Check | Win 10 | Win 11 |

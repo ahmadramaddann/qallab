@@ -42,7 +42,7 @@
 انقر أيقونة قلّاب (الدائرة قرب الساعة) بالزر الأيسر:
 
 - **اختصاراتي:** جدول «تكتب ← فيظهر»، تضيف فيه وتعدّل وتحذف، ولا تكتب علامة `=` في خانة الاسم.
-- **كيف أستعمله:** شرح قصير بالمفاتيح المعمول بها.
+- **كيف أستعمله:** تبويب لكل ميزة فيه رسم متحرك وأسطر قليلة بالمفاتيح المعمول بها، ويظهر بعد التثبيت وبعد كل تحديث. وفيه زر يوقف اختصار «المفاتيح الثابتة» الذي يظهر عند ضغط Shift خمس مرات.
 - **مربع التجربة** في أسفل الصفحتين، ولا يُحفظ ما يُكتب فيه.
 - زر **English / العربية** يبدّل لغة النافذة والقوائم.
 
@@ -147,7 +147,9 @@ Left click the Qallap icon (the circle near the clock):
 
 - **Shortcuts:** a table of what you type and what you get; add, change and delete there.
   You never type the `=` in the name box.
-- **How to use:** a few lines naming the keys that are in use.
+- **How to use:** a tab for each feature with a small moving picture, naming the keys in
+  use. It opens after installing and after an update, and has a button that turns off the
+  Sticky Keys question Windows asks after five Shifts.
 - A **try box** at the bottom of both pages; nothing typed in it is saved.
 - The **العربية / English** button switches the language of the window and menus.
 
