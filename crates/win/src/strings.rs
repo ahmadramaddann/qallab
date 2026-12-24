@@ -316,11 +316,13 @@ pub fn help_lines(feature: Feature, options: &Options, lang: Lang) -> Vec<String
             "Example: hgsghl ugd;l becomes السلام عليكم.".to_owned(),
         ],
         (Feature::Shortcuts, true) => vec![
+            "ابدأ الاختصار دائمًا بعلامة =، فدونها لا يظهر شيء.".to_owned(),
             "اكتب \u{200E}=d ثم مسافة فيظهر تاريخ اليوم.".to_owned(),
             format!("لم ترد ذلك؟ {fix} فورًا فيعود ما كتبت."),
             "أضف اختصاراتك من «اختصاراتي»، و{date} و{time} تاريخ اليوم والساعة.".to_owned(),
         ],
         (Feature::Shortcuts, false) => vec![
+            "Start a shortcut with = every time: without it nothing appears.".to_owned(),
             "Type =d then Space, and today's date appears.".to_owned(),
             format!("Not wanted? At once, {fix}, and what you typed comes back."),
             "Add your own on the Shortcuts tab; {date} and {time} are today's date and time."
@@ -571,11 +573,24 @@ mod tests {
     }
 
     #[test]
-    fn each_feature_has_at_most_three_lines_in_both_languages() {
+    fn the_shortcuts_tab_warns_first_to_start_with_an_equals_sign() {
+        for (lang, start) in [(Lang::Arabic, "ابدأ"), (Lang::English, "Start")] {
+            let lines = help_lines(Feature::Shortcuts, &Options::default(), lang);
+            assert!(
+                lines[0].starts_with(start) && lines[0].contains('='),
+                "{lines:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn each_feature_has_few_lines_in_both_languages() {
         for feature in features(&Options::default()) {
             let arabic = help_lines(feature, &Options::default(), Lang::Arabic);
             let english = help_lines(feature, &Options::default(), Lang::English);
-            assert!((1..=3).contains(&arabic.len()), "{feature:?}");
+            // The shortcuts tab has the warning about `=` besides.
+            let most = if feature == Feature::Shortcuts { 4 } else { 3 };
+            assert!((1..=most).contains(&arabic.len()), "{feature:?}");
             assert_eq!(arabic.len(), english.len(), "{feature:?}");
             assert_ne!(arabic, english, "{feature:?}");
             assert_ne!(

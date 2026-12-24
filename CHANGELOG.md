@@ -2,6 +2,11 @@
 
 All notable changes to Qallab are listed here.
 
+## [Unreleased]
+
+- **Windows:** the Shortcuts tab of "How to use" now says first that a shortcut
+  starts with `=`.
+
 ## [0.3.1] - pre-release
 
 - **Windows:** Ctrl with a double Shift converts the selection at the second tap,
