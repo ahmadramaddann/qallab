@@ -431,7 +431,7 @@ impl Engine {
         let typed = std::mem::take(&mut self.word);
         // Not `assert_eq!`, which would print typed text when it fails.
         debug_assert!(typed.typed() == query.word);
-        self.restore = erasable_one_by_one(&text).then(|| Restore {
+        self.restore = self.erasable(&text).then(|| Restore {
             erase: text.chars().count(),
             word: typed,
         });
@@ -656,7 +656,7 @@ impl Engine {
         sequence.length = sequence.length - erase + length;
         sequence.next = at;
         // A tab may move to another box, where Backspace erases something else.
-        if erasable_one_by_one(&text) && !text.contains('\t') {
+        if self.erasable(&text) && !text.contains('\t') {
             sequence.total = sequence.total - erase + length;
             // A line break that was asked for stays when the item is swapped.
             let line_break = usize::from(paste == Paste::AddLine);
@@ -789,7 +789,7 @@ impl Engine {
                 layout: None,
             }));
         }
-        if self.word.is_empty() {
+        if self.word.is_empty() || !self.erasable(&self.word.typed()) {
             return None;
         }
         let (_, (to_id, to)) = self.pair()?;
@@ -850,6 +850,14 @@ impl Engine {
             };
             key.modifier() == Some(modifier)
         })
+    }
+
+    /// Whether each character here is removed by its own Backspace. Shells
+    /// remove an Arabic letter together with its vowel marks.
+    fn erasable(&self, text: &str) -> bool {
+        erasable_one_by_one(text)
+            && !(self.field == Field::Terminal
+                && text.contains(|c| matches!(c, '\u{64B}'..='\u{65F}' | '\u{670}')))
     }
 
     /// Whether this is a place where replacing text is allowed.
