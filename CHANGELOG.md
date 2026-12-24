@@ -2,7 +2,7 @@
 
 All notable changes to Qallab are listed here.
 
-## Unreleased
+## [0.3.0] - pre-release
 
 - **Ubuntu 26.04 (GNOME 50, Wayland), first stage:** a GNOME extension that fixes
   the last word with a double Shift, undoes it, and can be paused. Shortcuts,
@@ -13,6 +13,15 @@ All notable changes to Qallab are listed here.
   that turns that shortcut off and back on.
 - In terminals, a word or shortcut with Arabic vowel marks is left as it is: some
   shells erase a letter and its mark together, which took away text before it.
+
+- **Windows:** fixes from a review: held keys keep their order through
+  interruptions, long shortcuts and selections get the time they need, no copy
+  keys are pressed for a request nobody waits for, an unreadable settings file
+  keeps the settings in force, a slow password check is asked again, and `ignore`
+  understands more of what people write.
+
+Not yet tried by hand on Windows or on Ubuntu: try it on unimportant text first.
+Windows will warn before running it, since it is not signed yet.
 
 ## [0.2.3] - pre-release
 
