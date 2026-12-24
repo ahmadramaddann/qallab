@@ -150,6 +150,8 @@ Copy three lines first. Keep Ctrl+Alt held between presses.
 | Five tabs in each language; each picture moves, loops and matches the lines under it | | |
 | Arabic: tab order and boxes read right to left, no letters drawn backwards, keys read "Ctrl + Shift" | | |
 | At 100% and 150% scaling nothing is cut off or overlaps | | |
+| Resize the window, with animation effects on and off: the picture stays whole | | |
+| After the Sticky Keys button, restart Qallap: "Turn the Shift shortcut back on" is still offered | | |
 | Windows animation effects off: a still before and after; on again: moves, without reopening | | |
 | Window minimized or on the shortcuts page: Qallap uses no processor time | | |
 | Five Shifts ask about Sticky Keys; after the button they do not; after turning it back they do | | |

@@ -14,8 +14,8 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
-    DefWindowProcW, GetClientRect, IDC_ARROW, LoadCursorW, RegisterClassW, WM_ERASEBKGND, WM_PAINT,
-    WNDCLASSW,
+    CS_HREDRAW, CS_VREDRAW, DefWindowProcW, GetClientRect, IDC_ARROW, LoadCursorW, RegisterClassW,
+    WM_ERASEBKGND, WM_PAINT, WNDCLASSW,
 };
 use windows::core::{PCWSTR, w};
 
@@ -64,6 +64,8 @@ pub fn register() -> windows::core::Result<()> {
     // SAFETY: a constant class; registering twice fails harmlessly.
     unsafe {
         let class = WNDCLASSW {
+            // Everything moves with the width, so all of it is drawn again.
+            style: CS_HREDRAW | CS_VREDRAW,
             lpfnWndProc: Some(canvas_proc),
             lpszClassName: CLASS,
             hCursor: LoadCursorW(None, IDC_ARROW)?,

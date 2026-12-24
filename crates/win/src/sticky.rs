@@ -1,7 +1,27 @@
 //! Windows asks about Sticky Keys when Shift is pressed five times. Qallap can
 //! turn that shortcut off, only when asked, and never Sticky Keys itself.
 
+use std::fs;
+use std::path::Path;
+
 use qallap_core::gesture::Trigger;
+
+/// Left in the data folder while the shortcut is off because of Qallap, so that
+/// the way back is still offered after a restart.
+const MARK: &str = "sticky-shortcut-off";
+
+pub fn remembered(dir: &Path) -> bool {
+    dir.join(MARK).exists()
+}
+
+/// A folder that cannot be written only means the offer lasts for this run.
+pub fn remember(dir: &Path, turned_off: bool) {
+    let _ = if turned_off {
+        fs::write(dir.join(MARK), "")
+    } else {
+        fs::remove_file(dir.join(MARK))
+    };
+}
 
 /// What the page offers to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -11,7 +31,7 @@ pub enum Offer {
     TurnBackOn,
 }
 
-/// `turned_off_here` says this run of Qallap turned the shortcut off.
+/// `turned_off_here` says it was Qallap that turned the shortcut off.
 pub fn offer(sticky_on: bool, shortcut_on: bool, trigger: Trigger, turned_off_here: bool) -> Offer {
     match (sticky_on, shortcut_on) {
         (false, false) if turned_off_here => Offer::TurnBackOn,
@@ -84,6 +104,18 @@ pub use sys::{read, set_shortcut};
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_was_turned_off_is_remembered_after_a_restart() {
+        let dir = std::env::temp_dir().join(format!("qallap-sticky-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(!remembered(&dir));
+        remember(&dir, true);
+        assert!(remembered(&dir));
+        remember(&dir, false);
+        assert!(!remembered(&dir));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn warns_only_for_double_shift_with_the_shortcut_on() {

@@ -145,7 +145,7 @@ struct State {
     /// The chosen tab of "How to use", and when its picture started.
     feature: Feature,
     started: u64,
-    /// This run turned the Shift shortcut off, so it offers to turn it back.
+    /// Qallap turned the Shift shortcut off, so it offers to turn it back.
     turned_off: bool,
 }
 
@@ -320,6 +320,8 @@ fn press_sticky(window: HWND) {
     STATE.with_borrow_mut(|state| state.turned_off = turned_off_after);
     if !sticky::set_shortcut(on_after) {
         STATE.with_borrow_mut(|state| state.turned_off = turned_off);
+    } else if let Some(dir) = paths::data_dir() {
+        sticky::remember(&dir, turned_off_after);
     }
     show_sticky(window);
 }
@@ -473,7 +475,11 @@ fn create(lang: Lang, at: Option<RECT>) -> windows::core::Result<()> {
         // Fails harmlessly the second time.
         RegisterClassW(&class);
         canvas::register()?;
-        STATE.with_borrow_mut(|state| state.started = GetTickCount64());
+        let turned_off = paths::data_dir().is_some_and(|dir| sticky::remembered(&dir));
+        STATE.with_borrow_mut(|state| {
+            state.started = GetTickCount64();
+            state.turned_off |= turned_off;
+        });
         let window = CreateWindowExW(
             mirrored,
             CLASS,

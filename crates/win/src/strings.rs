@@ -316,7 +316,7 @@ pub fn help_lines(feature: Feature, options: &Options, lang: Lang) -> Vec<String
             "Example: hgsghl ugd;l becomes السلام عليكم.".to_owned(),
         ],
         (Feature::Shortcuts, true) => vec![
-            "اكتب =d ثم مسافة فيظهر تاريخ اليوم.".to_owned(),
+            "اكتب \u{200E}=d ثم مسافة فيظهر تاريخ اليوم.".to_owned(),
             format!("لم ترد ذلك؟ {fix} فورًا فيعود ما كتبت."),
             "أضف اختصاراتك من «اختصاراتي»، و{date} و{time} تاريخ اليوم والساعة.".to_owned(),
         ],
@@ -333,15 +333,21 @@ pub fn help_lines(feature: Feature, options: &Options, lang: Lang) -> Vec<String
             let kept = options.clips_max;
             if arabic {
                 vec![
-                    format!("{cycle}: يلصق آخر ما نسخت، أعدها فيحلّ الأقدم."),
+                    format!(
+                        "وأنت ممسك بـ Ctrl وAlt: {cycle} يلصق آخر ما نسخت، وإعادته تأتي بالأقدم."
+                    ),
                     format!("{add}: يضيف الأقدم، و{add_line}: في سطر جديد."),
-                    format!("Esc يمحو ما لصقته. يُحفظ آخر {kept} نصًا في الذاكرة فقط."),
+                    format!("وEsc وأنت ممسك يمحوه. يُحفظ آخر {kept} نصًا في الذاكرة فقط."),
                 ]
             } else {
                 vec![
-                    format!("{cycle} pastes your latest copy; again for the one before."),
+                    format!(
+                        "Hold Ctrl and Alt: {cycle} pastes the latest copy, again an older one."
+                    ),
                     format!("{add} adds an older one; {add_line} on a new line."),
-                    format!("Esc removes it. The last {kept} texts are kept in memory only."),
+                    format!(
+                        "Still holding, Esc removes it. The last {kept} texts stay in memory only."
+                    ),
                 ]
             }
         }
@@ -598,6 +604,30 @@ mod tests {
             assert!(fix.contains("F5") && !fix.contains("Shift"), "{fix}");
             assert!(lines(Feature::Selection).contains("Ctrl + "));
             assert!(lines(Feature::Pause).contains("Ctrl + Alt + P"));
+        }
+    }
+
+    #[test]
+    fn an_equals_sign_in_an_arabic_line_stays_before_the_name() {
+        let lines = help_lines(Feature::Shortcuts, &Options::default(), Lang::Arabic);
+        for line in &lines {
+            assert_eq!(
+                line.matches("=d").count(),
+                line.matches("\u{200E}=d").count(),
+                "{line}"
+            );
+        }
+        assert!(lines.join(" ").contains("\u{200E}=d"));
+    }
+
+    #[test]
+    fn paste_lines_say_to_keep_the_modifiers_held() {
+        for (lang, held) in [(Lang::Arabic, "ممسك"), (Lang::English, "old")] {
+            let lines = help_lines(Feature::Paste, &Options::default(), lang);
+            // Both for pasting an older copy and for Esc.
+            let says = |line: &str| line.to_lowercase().replace("older", "").contains(held);
+            assert!(says(&lines[0]), "{lines:?}");
+            assert!(says(&lines[2]) && lines[2].contains("Esc"), "{lines:?}");
         }
     }
 
