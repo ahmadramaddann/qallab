@@ -180,7 +180,7 @@ pub fn refusal(why: &Refusal, lang: Lang) -> String {
 }
 
 /// The name printed on a key, by its scan code.
-fn key_name(scan: u16) -> String {
+pub fn key_name(scan: u16) -> String {
     const ROWS: [(&str, u16); 4] = [
         ("1234567890", 0x02),
         ("QWERTYUIOP", 0x10),

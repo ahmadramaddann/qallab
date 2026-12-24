@@ -2,6 +2,8 @@
 
 use qallap_core::engine::Options;
 
+pub mod scene;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Feature {
     FixWord,
