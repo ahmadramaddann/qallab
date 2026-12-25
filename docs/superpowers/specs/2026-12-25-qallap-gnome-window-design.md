@@ -77,6 +77,15 @@ the last word, a selection, shortcuts, and pause with the icon.
 - The language follows the system until the button is pressed; then
   `language =` is saved in `~/.config/qallap/settings.ini`.
 
+Added by the author on 2026-12-25:
+
+- An "About" tab ("حول البرنامج"): name, version, licence, the credit to
+  gswitch and the address. The icon's menu gets the same item, which opens it.
+- A box "يبدأ مع الجهاز" / "Start with the computer", ticked from installing. An
+  extension is loaded by GNOME whenever it is enabled, so unticking it means
+  Qallap starts paused after the next login, and the icon's menu resumes it.
+  *(call)*
+
 ### 3. Animations
 
 Each tab gets the small looping picture of Windows, still when the system's
