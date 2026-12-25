@@ -48,6 +48,8 @@ font (Segoe UI) stays. The logo files hold outlines, so no font needs installing
   on a rounded square with the gradient. One file serves light and dark pages.
 - Every animation in `docs/media/` has a day file and a `-night` file (dark ground
   `#161B22`), shown with `<picture>` so the page follows the reader's theme.
+- The Arabic page (`README.md`) and the English page (`README.en.md`) each have their own
+  animations (`-en` for English) and download buttons (`-ar`, `-en`).
 
 ## Rules
 
