@@ -14,10 +14,9 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Globalization::GetUserDefaultUILanguage;
 use windows::Win32::Graphics::Gdi::{
     ANTIALIASED_QUALITY, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CLIP_DEFAULT_PRECIS, CreateBitmap,
-    CreateCompatibleDC, CreateDIBSection, CreateFontW, CreateSolidBrush, DEFAULT_CHARSET,
-    DIB_RGB_COLORS, DT_CENTER, DT_NOCLIP, DT_SINGLELINE, DT_VCENTER, DeleteDC, DeleteObject,
-    DrawTextW, FW_BOLD, FillRect, OUT_DEFAULT_PRECIS, SelectObject, SetBkMode, SetTextColor,
-    TRANSPARENT,
+    CreateCompatibleDC, CreateDIBSection, CreateFontW, DEFAULT_CHARSET, DIB_RGB_COLORS, DT_CENTER,
+    DT_NOCLIP, DT_SINGLELINE, DT_VCENTER, DeleteDC, DeleteObject, DrawTextW, FW_BOLD,
+    OUT_DEFAULT_PRECIS, SelectObject, SetBkMode, SetTextColor, TRANSPARENT,
 };
 use windows::Win32::System::Registry::{
     HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW,
@@ -42,7 +41,7 @@ use windows::core::{HSTRING, PCWSTR, w};
 
 use crate::clipboard;
 use crate::hook::{Config, HookSender, ToHook};
-use crate::layouts::circle_alpha;
+use crate::layouts::{badge_colour, circle_alpha};
 use crate::strings::{self, ITEMS, Item, Lang};
 use crate::window::{self, Tab};
 use crate::{layouts, paths, util};
@@ -189,7 +188,7 @@ impl Tray {
 }
 
 /// A circle with a letter in it, drawn so that no image files are needed.
-fn draw_icon(glyph: char, background: u32) -> windows::core::Result<HICON> {
+fn draw_icon(glyph: char, paused: bool) -> windows::core::Result<HICON> {
     const SIZE: i32 = 32;
     // SAFETY: every object made here is released here, except the icon.
     unsafe {
@@ -215,8 +214,12 @@ fn draw_icon(glyph: char, background: u32) -> windows::core::Result<HICON> {
             right: SIZE,
             bottom: SIZE,
         };
-        let brush = CreateSolidBrush(windows::Win32::Foundation::COLORREF(background));
-        FillRect(dc, &area, brush);
+        // The background goes straight into the bitmap; the letter is drawn over it.
+        let pixels = std::slice::from_raw_parts_mut(bits.cast::<u32>(), (SIZE * SIZE) as usize);
+        for (index, pixel) in pixels.iter_mut().enumerate() {
+            let (x, y) = (index as i32 % SIZE, index as i32 / SIZE);
+            *pixel = badge_colour(x, y, SIZE, paused);
+        }
         let font = CreateFontW(
             26,
             0,
@@ -266,7 +269,6 @@ fn draw_icon(glyph: char, background: u32) -> windows::core::Result<HICON> {
         SelectObject(dc, previous_font);
         SelectObject(dc, previous_bitmap);
         let _ = DeleteObject(font.into());
-        let _ = DeleteObject(brush.into());
         let _ = DeleteObject(mask.into());
         let _ = DeleteObject(colour.into());
         let _ = DeleteDC(dc);
@@ -545,12 +547,9 @@ pub fn run(
         // A read-only profile only means there is nothing to edit.
         let _ = paths::ensure_files_in(&dir);
     }
-    // Colours are 0x00BBGGRR: teal when running, grey when paused.
+    // Blue to teal when running, grey when paused.
     let pair = |glyph| -> windows::core::Result<[HICON; 2]> {
-        Ok([
-            draw_icon(glyph, 0x006E_760F)?,
-            draw_icon(glyph, 0x0080_8080)?,
-        ])
+        Ok([draw_icon(glyph, false)?, draw_icon(glyph, true)?])
     };
     let icons = [pair('ق')?, pair('Q')?];
     let mut tray = Tray {
