@@ -10,12 +10,12 @@
 <p dir="rtl">كتبتَ بلوحة المفاتيح الخاطئة؟ اضغط <b>Shift مرتين</b>.</p>
 <p>Typed in the wrong keyboard layout, Arabic or English? Tap <b>Shift twice</b>.</p>
 
-<a href="https://github.com/ahmadramaddann/qallap/releases/latest/download/qallap-setup.exe"><img src="docs/media/download-windows.svg" alt="تنزيل لويندوز · Download for Windows" width="250"></a>
-<a href="https://github.com/ahmadramaddann/qallap/releases/latest/download/qallap-gnome.zip"><img src="docs/media/download-ubuntu.svg" alt="تنزيل لأوبونتو · Download for Ubuntu" width="250"></a>
+<a href="https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/qallap-0.3.1-setup.exe"><img src="docs/media/download-windows.svg" alt="تنزيل لويندوز (تجريبي) · Download for Windows (beta)" width="250"></a>
+<a href="https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/qallap-0.3.1-gnome.zip"><img src="docs/media/download-ubuntu.svg" alt="تنزيل لأوبونتو (تجريبي) · Download for Ubuntu (beta)" width="250"></a>
 <br>
-<a href="https://github.com/ahmadramaddann/qallap/releases/latest/download/qallap-portable.zip"><img src="docs/media/download-portable.svg" alt="النسخة المحمولة · Portable for Windows" width="180"></a>
+<a href="https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/qallap-0.3.1-portable.zip"><img src="docs/media/download-portable.svg" alt="النسخة المحمولة (تجريبي) · Portable for Windows (beta)" width="180"></a>
 
-<p>Windows 10 · 11 &nbsp;|&nbsp; Ubuntu 26.04, GNOME 50 (first stage) &nbsp;|&nbsp; <a href="https://github.com/ahmadramaddann/qallap/releases/latest/download/SHA256SUMS">SHA256SUMS</a></p>
+<p>Windows 10 · 11 &nbsp;|&nbsp; Ubuntu 26.04, GNOME 50 (first stage) &nbsp;|&nbsp; <a href="https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/SHA256SUMS">SHA256SUMS</a></p>
 
 [![CI](https://github.com/ahmadramaddann/qallap/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ahmadramaddann/qallap/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/ahmadramaddann/qallap?include_prereleases&color=2861EC)](https://github.com/ahmadramaddann/qallap/releases)
@@ -69,8 +69,8 @@
 
 ### التثبيت على ويندوز
 
-1. نزّل [`qallap-setup.exe`](https://github.com/ahmadramaddann/qallap/releases/latest/download/qallap-setup.exe) (أو [النسخة المحمولة](https://github.com/ahmadramaddann/qallap/releases/latest/download/qallap-portable.zip)).
-2. تأكد من الملف بمقارنة بصمته مع [`SHA256SUMS`](https://github.com/ahmadramaddann/qallap/releases/latest/download/SHA256SUMS): في PowerShell اكتب `Get-FileHash qallap-setup.exe`.
+1. نزّل [`qallap-0.3.1-setup.exe`](https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/qallap-0.3.1-setup.exe) (أو [النسخة المحمولة](https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/qallap-0.3.1-portable.zip)).
+2. تأكد من الملف بمقارنة بصمته مع [`SHA256SUMS`](https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/SHA256SUMS): في PowerShell اكتب `Get-FileHash qallap-0.3.1-setup.exe`.
 3. شغّله. إن حذّرك ويندوز فلأن الملف **غير موقّع**.
 
 ### النافذة: اختصاراتك والتجربة
@@ -100,7 +100,7 @@ d, date = {date}
 إضافة لسطح مكتب GNOME 50 على أوبونتو 26.04 (Wayland). فيها الآن: تحويل آخر كلمة بضغط Shift مرتين، وإرجاعها، وتحويل النص المحدد بـ Ctrl مع Shift مرتين، والإيقاف المؤقت من الأيقونة أو بـ Ctrl + Shift + F12. أما الاختصارات وسجل اللصق والنافذة فلم تُضَف بعد.
 
 1. إن كنت تستعمل `gswitch` فأوقفه أولًا، فلا يعمل الاثنان معًا.
-2. نزّل [`qallap-gnome.zip`](https://github.com/ahmadramaddann/qallap/releases/latest/download/qallap-gnome.zip) ثم ثبّته: `gnome-extensions install --force qallap-gnome.zip`
+2. نزّل [`qallap-0.3.1-gnome.zip`](https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/qallap-0.3.1-gnome.zip) ثم ثبّته: `gnome-extensions install --force qallap-0.3.1-gnome.zip`
 3. سجّل الخروج ثم الدخول مرة واحدة.
 4. فعّلها: `gnome-extensions enable qallap@ahmadramaddann.github.io`
 
@@ -175,10 +175,10 @@ use Ctrl + Alt + V for Paste Special: change the key with `paste-cycle`.
 
 ### Install on Windows
 
-1. Download [`qallap-setup.exe`](https://github.com/ahmadramaddann/qallap/releases/latest/download/qallap-setup.exe) (or the
-   [portable zip](https://github.com/ahmadramaddann/qallap/releases/latest/download/qallap-portable.zip)).
-2. Check it against [`SHA256SUMS`](https://github.com/ahmadramaddann/qallap/releases/latest/download/SHA256SUMS): in PowerShell,
-   `Get-FileHash qallap-setup.exe`.
+1. Download [`qallap-0.3.1-setup.exe`](https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/qallap-0.3.1-setup.exe) (or the
+   [portable zip](https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/qallap-0.3.1-portable.zip)).
+2. Check it against [`SHA256SUMS`](https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/SHA256SUMS): in PowerShell,
+   `Get-FileHash qallap-0.3.1-setup.exe`.
 3. Run it. Windows warns because the file is **unsigned**.
 
 ### The window: your shortcuts and a box to try
@@ -211,8 +211,8 @@ icon or with Ctrl + Shift + F12. Shortcuts, paste history and the window are not
 yet.
 
 1. If you use `gswitch`, stop it first: the two cannot work together.
-2. Download [`qallap-gnome.zip`](https://github.com/ahmadramaddann/qallap/releases/latest/download/qallap-gnome.zip), then
-   `gnome-extensions install --force qallap-gnome.zip`
+2. Download [`qallap-0.3.1-gnome.zip`](https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/qallap-0.3.1-gnome.zip), then
+   `gnome-extensions install --force qallap-0.3.1-gnome.zip`
 3. Log out and in once.
 4. `gnome-extensions enable qallap@ahmadramaddann.github.io`
 
