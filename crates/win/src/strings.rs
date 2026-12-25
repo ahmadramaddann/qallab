@@ -61,7 +61,7 @@ pub fn label(item: Item, lang: Lang) -> &'static str {
         Item::HowTo => ("كيف أستعمله", "How to use"),
         Item::EditSettings => ("تعديل الإعدادات", "Edit settings"),
         Item::StartWithWindows => ("التشغيل مع ويندوز", "Start with Windows"),
-        Item::About => ("حول", "About"),
+        Item::About => ("حول البرنامج", "About"),
         Item::Exit => ("خروج", "Exit"),
     };
     match lang {
@@ -98,6 +98,7 @@ pub enum Text {
     Saved,
     ShortcutsTab,
     HowToTab,
+    AboutTab,
     StickyWarning,
     StickyIsOff,
     StickyTurnOff,
@@ -106,7 +107,7 @@ pub enum Text {
 }
 
 #[cfg(test)]
-const TEXTS: [Text; 22] = [
+const TEXTS: [Text; 23] = [
     Text::YouType,
     Text::YouGet,
     Text::Name,
@@ -124,6 +125,7 @@ const TEXTS: [Text; 22] = [
     Text::Saved,
     Text::ShortcutsTab,
     Text::HowToTab,
+    Text::AboutTab,
     Text::StickyWarning,
     Text::StickyIsOff,
     Text::StickyTurnOff,
@@ -156,6 +158,7 @@ pub fn say(text: Text, lang: Lang) -> &'static str {
         Text::Saved => ("حُفظ.", "Saved."),
         Text::ShortcutsTab => ("اختصاراتي", "Shortcuts"),
         Text::HowToTab => ("كيف أستعمله", "How to use"),
+        Text::AboutTab => ("حول البرنامج", "About"),
         Text::StickyWarning => (
             "ضغط Shift خمس مرات يفتح نافذة «المفاتيح الثابتة» في ويندوز.",
             "Pressing Shift five times opens the Sticky Keys question in Windows.",
@@ -554,6 +557,14 @@ mod tests {
             assert!(unread.contains("settings.ini"), "{unread}");
             assert!(unread.encode_utf16().count() <= 127, "{unread}");
         }
+    }
+
+    #[test]
+    fn about_has_a_tab_and_a_menu_item_of_the_same_name() {
+        for lang in [Lang::Arabic, Lang::English] {
+            assert_eq!(label(Item::About, lang), say(Text::AboutTab, lang));
+        }
+        assert_eq!(say(Text::AboutTab, Lang::Arabic), "حول البرنامج");
     }
 
     #[test]

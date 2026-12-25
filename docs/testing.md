@@ -143,6 +143,8 @@ Copy three lines first. Keep Ctrl+Alt held between presses.
 | Restart Explorer: the icon returns | | |
 | Edit settings, save: applies without restart; a bad line shows in the tooltip | | |
 | Start with Windows: starts after sign-in | | |
+| First install: the box "Start Qallap with Windows" is ticked, and it starts after sign-in; unticked, it does not. An upgrade changes nothing | | |
+| "About" in the menu opens the window's About tab, in both languages | | |
 | Install: firewall rule `Qallap block` exists. Uninstall: it is gone, your files stay | | |
 
 ### How to use: tabs, pictures and Sticky Keys
