@@ -5,9 +5,10 @@
   <img src="docs/brand/logo-for-light.svg" alt="قلّاب Qallap" width="460">
 </picture>
 
-<h3 dir="rtl">يقلب الخطأ صح!</h3>
+<h3 dir="rtl">يقلب الخطأ صح ويجعل البطيء سريع!</h3>
 
 <p dir="rtl">كتبتَ بلوحة المفاتيح الخاطئة؟ اضغط <b>Shift مرتين</b>.</p>
+<p dir="rtl">يحوّل الكلمة أو التحديد &nbsp;|&nbsp; اختصارات لعباراتك الطويلة &nbsp;|&nbsp; لصق آخر 20 منسوخًا &nbsp;|&nbsp; لا يتصل بالشبكة &nbsp;|&nbsp; مجاني ومفتوح المصدر</p>
 <p>Typed in the wrong keyboard layout, Arabic or English? Tap <b>Shift twice</b>.</p>
 
 <a href="https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/qallap-0.3.1-setup.exe"><img src="docs/media/download-windows.svg" alt="تنزيل لويندوز (تجريبي) · Download for Windows (beta)" width="250"></a>
