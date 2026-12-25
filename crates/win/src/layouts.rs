@@ -243,6 +243,23 @@ mod tests {
     }
 
     #[test]
+    fn the_program_icon_is_the_brand_icon() {
+        assert_eq!(
+            include_str!("../assets/qallap.svg").trim(),
+            include_str!("../../../docs/brand/icon.svg").trim()
+        );
+    }
+
+    #[test]
+    fn the_badge_colours_are_the_brand_colours() {
+        let tokens = include_str!("../../../docs/brand/tokens.json");
+        for corner in [0, 31] {
+            let colour = format!("\"#{:06X}\"", badge_colour(corner, corner, 32, false));
+            assert!(tokens.contains(&colour), "{colour}");
+        }
+    }
+
+    #[test]
     fn the_icon_letter_follows_the_layout() {
         assert_eq!(glyph(Some(LayoutId(0x0401_0401)), 'Q'), 'ق');
         assert_eq!(glyph(Some(LayoutId(0x3801_3801)), 'Q'), 'ق');

@@ -6,6 +6,8 @@ All notable changes to Qallab are listed here.
 
 - A new program icon: a Q ring holding the head of ق, crossed by a two-headed
   arrow, on blue to teal. The tray icon takes the same blue to teal.
+- Releases also carry files under names that never change, which the download
+  links on the project page point to.
 
 ## [0.3.1] - pre-release
 
