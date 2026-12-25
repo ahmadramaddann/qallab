@@ -14,12 +14,13 @@ export function readFile(path) {
     if (!GLib.file_test(path, GLib.FileTest.IS_REGULAR))
         return '';
     try {
-        // Says how long the file is before any of it is copied.
-        const file = GLib.MappedFile.new(path, false);
-        const length = file.get_length();
+        // Says how long the file is before any of it is read. The mapping is
+        // never looked into: a file cut short under it would end GNOME Shell.
+        const length = GLib.MappedFile.new(path, false).get_length();
         if (length === 0 || length > MAX_BYTES)
             return '';
-        return new TextDecoder('utf-8', {fatal: true}).decode(file.get_bytes().toArray());
+        const [, bytes] = GLib.file_get_contents(path);
+        return new TextDecoder('utf-8', {fatal: true}).decode(bytes);
     } catch {
         return '';
     }

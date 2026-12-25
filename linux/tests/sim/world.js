@@ -38,8 +38,10 @@ export class Signals {
 
 export class Field {
     constructor({erase = 'char', reports = true, selections = true, delay = 5, purpose = 0, hints = 0,
-        app = 'org.example.Editor', hidesSpace = false} = {}) {
-        Object.assign(this, {erase, reports, selections, delay, purpose, hints, app, hidesSpace});
+        app = 'org.example.Editor', hidesSpace = false, hardSpace = false,
+        oneSpace = false} = {}) {
+        Object.assign(this, {erase, reports, selections, delay, purpose, hints, app, hidesSpace,
+            hardSpace, oneSpace});
         this.chars = [];
         this.cursor = 0;
         this.anchor = null; // the other end of a selection
@@ -66,6 +68,9 @@ export class Field {
         return true;
     }
     insert(text) {
+        // As LibreOffice may be set to do.
+        if (this.oneSpace && text === ' ' && this.chars[this.cursor - 1] === ' ')
+            return;
         this.remove();
         const chars = [...text];
         this.chars.splice(this.cursor, 0, ...chars);
@@ -92,6 +97,8 @@ export class Field {
 export class World {
     now = 1000;
     ibus = 2;
+    serial = 0; // the time each event takes when handled one at a time
+    free = 0;
     queue = [];
     seq = 0;
     field = null;
@@ -109,7 +116,12 @@ export class World {
             _hints = 0;
             around = [null, 0, 0];
             vfunc_filter_key_event(event) {
-                world.at(world.ibus, () => this.notify_key_event(event, false));
+                let wait = world.ibus;
+                if (world.serial) {
+                    world.free = Math.max(world.free, world.now) + world.serial;
+                    wait = world.free - world.now;
+                }
+                world.at(wait, () => this.notify_key_event(event, false));
                 return true;
             }
             notify_key_event(event, handled) {
@@ -245,6 +257,9 @@ export class World {
                 text = text.slice(0, -1);
                 cursor--;
             }
+            // Firefox keeps a space at the end of a rich-text box as U+00A0.
+            if (field.hardSpace)
+                text = text.replace(/ $/, '\u00a0');
             this.im.around = [text, cursor, field.selections ? field.anchor ?? cursor : cursor];
             this.im.emit('surrounding-text-set');
         });

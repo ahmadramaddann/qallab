@@ -151,6 +151,24 @@ def shortcut_own(p):
 
 
 @test
+def shortcut_undo_long(p):
+    """Hundreds of Backspaces: the old text must come after the last of them."""
+    folder = pathlib.Path(p.s.root, "config", "qallap")
+    folder.mkdir(exist_ok=True)
+    file = folder / "shortcuts.txt"
+    file.write_text("big = " + "x" * 400 + "\n", encoding="utf-8")
+    try:
+        def trial():
+            p.type("=big ")
+            time.sleep(1)
+            p.double_shift()
+            time.sleep(3)
+        trials(p, 10, trial, "=big ")
+    finally:
+        file.unlink()
+
+
+@test
 def undo_second_line(p):
     """Firefox then reports the line above, both before and after erasing."""
     seen = Counter()

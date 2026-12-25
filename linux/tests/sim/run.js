@@ -454,6 +454,47 @@ const cases = {
         await world.run();
         equal(field.text, 'a =d ');
     },
+    async shortcut_long_undo() {
+        const field = start();
+        shortcuts.text = `d = ${'x'.repeat(400)}`;
+        await typed(field, NAME);
+        await world.run(2000);
+        equal(field.text.length, 401, 'the expansion');
+        world.serial = 1;
+        await fixed(field);
+        await world.run(3000);
+        equal(field.text, '=d ');
+    },
+    async shortcut_long_undo_then_click() {
+        const field = start();
+        shortcuts.text = `d = ${'x'.repeat(400)}`;
+        const before = 'a'.repeat(30);
+        await typed(field, [...Array(30).fill(30), 57, ...NAME]);
+        await world.run(2000);
+        world.serial = 1;
+        await world.gesture();
+        await world.run(60);
+        world.click(31);
+        await world.run(3000);
+        const kept = [...field.text].filter(c => c === 'a').length;
+        if (kept < before.length - 20)
+            throw new Error(`only ${kept} of the letters before the click are left`);
+    },
+    async shortcut_hard_space() {
+        const field = start(new Field({hardSpace: true}));
+        await typed(field, [30, 57, ...NAME]);
+        await world.run();
+        equal(field.text, 'a 25/12/2026 ');
+        await fixed(field);
+        equal(field.text, 'a =d ', 'undone');
+    },
+    // LibreOffice can keep the second of two spaces for itself.
+    async second_space_kept_by_libreoffice() {
+        const field = start(new Field({app: 'libreoffice-writer', oneSpace: true}));
+        await typed(field, [30, 57, ...WORD, 57, 57]);
+        await fixed(field);
+        equal(field.text, 'a lvpfh ');
+    },
     async shortcut_files() {
         const {readFile} = await import(`file://${staging}/shortcuts.js`);
         const at = name => `${staging}/${name}`;
