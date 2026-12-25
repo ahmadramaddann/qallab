@@ -54,6 +54,12 @@ fn main() -> windows::core::Result<()> {
 
     harden::apply();
 
+    // Run by the installer, as the person installing, and nothing more.
+    if paths::asks_to_start_with_windows(std::env::args()) {
+        tray::set_start_with_windows(true);
+        return Ok(());
+    }
+
     if old_program_running() {
         return Ok(());
     }

@@ -67,12 +67,16 @@ const ID_TABS: i32 = 115;
 const ID_LANGUAGE: i32 = 116;
 const ID_SUBTABS: i32 = 117;
 const ID_CANVAS: i32 = 118;
+const ID_ABOUT: i32 = 122;
 const ID_LINES: i32 = 119;
 const ID_STICKY_NOTE: i32 = 120;
 const ID_STICKY: i32 = 121;
 /// Moves the picture, while it can be seen.
 const PICTURE_TIMER: usize = 2;
 const PICTURE_MS: u32 = 40;
+
+/// What only the third page shows.
+const ABOUT_PAGE: [i32; 1] = [ID_ABOUT];
 
 /// What only the second page shows, the Sticky Keys pair aside.
 const HELP_PAGE: [i32; 3] = [ID_SUBTABS, ID_CANVAS, ID_LINES];
@@ -94,12 +98,13 @@ const SHORTCUTS_PAGE: [i32; 12] = [
 ];
 
 /// Every control, in the order Tab visits them.
-const CONTROLS: [i32; 21] = [
+const CONTROLS: [i32; 22] = [
     ID_LANGUAGE,
     ID_TABS,
     ID_SUBTABS,
     ID_CANVAS,
     ID_LINES,
+    ID_ABOUT,
     ID_STICKY_NOTE,
     ID_STICKY,
     ID_LIST,
@@ -207,13 +212,18 @@ fn show_page(window: HWND) {
         window,
         ID_TABS,
         TCM_SETCURSEL,
-        usize::from(tab == Tab::HowTo),
+        match tab {
+            Tab::Shortcuts => 0,
+            Tab::HowTo => 1,
+            Tab::About => 2,
+        },
         0,
     );
     let pages = SHORTCUTS_PAGE
         .into_iter()
         .map(|id| (id, tab == Tab::Shortcuts))
-        .chain(HELP_PAGE.map(|id| (id, tab == Tab::HowTo)));
+        .chain(HELP_PAGE.map(|id| (id, tab == Tab::HowTo)))
+        .chain(ABOUT_PAGE.map(|id| (id, tab == Tab::About)));
     for (id, shown) in pages {
         set_shown(window, id, shown);
     }
@@ -545,6 +555,7 @@ fn add_controls(window: HWND, lang: Lang) -> windows::core::Result<()> {
     child(window, w!("SysTabControl32"), ID_SUBTABS, WS_TABSTOP, flat)?;
     child(window, canvas::CLASS, ID_CANVAS, plain, flat)?;
     child(window, w!("STATIC"), ID_LINES, plain, flat)?;
+    child(window, w!("STATIC"), ID_ABOUT, plain, flat)?;
     child(window, w!("STATIC"), ID_STICKY_NOTE, plain, flat)?;
     child(window, w!("BUTTON"), ID_STICKY, WS_TABSTOP, flat)?;
     child(window, w!("SysListView32"), ID_LIST, list, flat)?;
@@ -580,7 +591,13 @@ fn add_controls(window: HWND, lang: Lang) -> windows::core::Result<()> {
     ] {
         set_text(window, id, text);
     }
-    for (index, text) in [Text::ShortcutsTab, Text::HowToTab].into_iter().enumerate() {
+    set_text(
+        window,
+        ID_ABOUT,
+        &strings::about(lang).replace('\n', "\r\n"),
+    );
+    let tabs = [Text::ShortcutsTab, Text::HowToTab, Text::AboutTab];
+    for (index, text) in tabs.into_iter().enumerate() {
         add_tab(window, ID_TABS, index, strings::say(text, lang));
     }
     send(
@@ -934,6 +951,7 @@ fn arrange(window: HWND) {
     let top = margin + button + gap;
     place(ID_LIST, margin, top, width, (labels - gap - top).max(0));
     place(ID_SUBTABS, margin, top, width, button);
+    place(ID_ABOUT, margin, top + gap, width, 10 * line);
     let picture = top + button + gap;
     place(ID_CANVAS, margin, picture, width, px(PICTURE_HEIGHT));
     let lines = picture + px(PICTURE_HEIGHT) + gap;
@@ -1023,6 +1041,7 @@ unsafe extern "system" fn window_proc(
             if header.idFrom == ID_TABS as usize && header.code == TCN_SELCHANGE {
                 let tab = match send(window, ID_TABS, TCM_GETCURSEL, 0, 0) {
                     1 => Tab::HowTo,
+                    2 => Tab::About,
                     _ => Tab::Shortcuts,
                 };
                 STATE.with_borrow_mut(|state| state.tab = tab);

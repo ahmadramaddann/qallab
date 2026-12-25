@@ -20,6 +20,7 @@ pub fn rows(entries: &[Entry], now: LocalTime) -> Vec<(String, String)> {
 pub enum Tab {
     Shortcuts,
     HowTo,
+    About,
 }
 
 /// Whether the pictures should be moving: only on the page that shows them,

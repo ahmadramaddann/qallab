@@ -6,6 +6,11 @@ All notable changes to Qallab are listed here.
 
 - A new program icon: a Q ring holding the head of ق, crossed by a two-headed
   arrow, on blue to teal. The tray icon takes the same blue to teal.
+- **Windows:** the Shortcuts tab of "How to use" now says first that a shortcut
+  starts with `=`.
+- **Windows:** the installer has a box, ticked on a first install, that starts
+  Qallap with Windows. The window has an "About" tab, which the menu's item now
+  opens.
 
 ## [0.3.1] - pre-release
 

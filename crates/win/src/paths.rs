@@ -14,6 +14,15 @@ pub const SETTINGS_FILE: &str = "settings.ini";
 /// Anything larger is not a file we wrote or expect.
 pub const MAX_FILE_BYTES: u64 = 1024 * 1024;
 
+/// What the installer runs the program with when its "start with Windows" box
+/// is ticked.
+pub const STARTUP_ARGUMENT: &str = "--start-with-windows";
+
+/// Whether these arguments, the program's path first, carry it.
+pub fn asks_to_start_with_windows(args: impl IntoIterator<Item = String>) -> bool {
+    args.into_iter().skip(1).any(|arg| arg == STARTUP_ARGUMENT)
+}
+
 pub const SHORTCUTS_EXAMPLE: &str = "\
 # Qallap shortcuts — اختصارات قلّاب
 # One per line:   name, alias = text
@@ -286,6 +295,35 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn only_the_installer_argument_asks_to_start_with_windows() {
+        let args = |list: &[&str]| list.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+        assert!(asks_to_start_with_windows(args(&[
+            "qallap.exe",
+            STARTUP_ARGUMENT
+        ])));
+        assert!(!asks_to_start_with_windows(args(&["qallap.exe"])));
+        // The program's own path is not an argument.
+        assert!(!asks_to_start_with_windows(args(&[STARTUP_ARGUMENT])));
+    }
+
+    /// The installer's box, ticked from the start, runs the program with it.
+    #[test]
+    fn the_installer_offers_to_start_with_windows() {
+        let script = include_str!("../../../installer/qallap.iss");
+        let task = script.lines().find(|l| l.starts_with("Name: \"startup\""));
+        let task = task.expect("no startup task");
+        assert!(task.contains("checkedonce"), "{task}");
+        let run = script
+            .lines()
+            .find(|l| l.contains(STARTUP_ARGUMENT))
+            .expect("not run");
+        assert!(
+            run.contains("Tasks: startup") && run.contains("runasoriginaluser"),
+            "{run}"
+        );
     }
 
     #[test]
