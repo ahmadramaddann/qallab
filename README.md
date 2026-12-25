@@ -65,16 +65,7 @@
 ### التثبيت على ويندوز
 
 1. نزّل [`qallap-0.3.1-setup.exe`](https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/qallap-0.3.1-setup.exe) (أو [النسخة المحمولة](https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/qallap-0.3.1-portable.zip)).
-2. تأكد من الملف بمقارنة بصمته مع [`SHA256SUMS`](https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/SHA256SUMS): في PowerShell اكتب:
-
-   <div dir="ltr">
-
-   ```
-   Get-FileHash qallap-0.3.1-setup.exe
-   ```
-
-   </div>
-
+2. تأكد من الملف بمقارنة بصمته مع [`SHA256SUMS`](https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/SHA256SUMS): في PowerShell اكتب:<br><code dir="ltr">Get-FileHash qallap-0.3.1-setup.exe</code>
 3. شغّله. إن حذّرك ويندوز فلأن الملف **غير موقّع**.
 
 ### النافذة: اختصاراتك والتجربة
@@ -106,25 +97,9 @@ d, date = {date}
 إضافة لسطح مكتب GNOME 50 على أوبونتو 26.04 (Wayland). فيها الآن: تحويل آخر كلمة بضغط Shift مرتين، وإرجاعها، وتحويل النص المحدد بـ Ctrl مع Shift مرتين، والإيقاف المؤقت من الأيقونة أو بـ Ctrl&nbsp;+&nbsp;Shift&nbsp;+&nbsp;F12. أما الاختصارات وسجل اللصق والنافذة فلم تُضَف بعد.
 
 1. إن كنت تستعمل `gswitch` فأوقفه أولًا، فلا يعمل الاثنان معًا.
-2. نزّل [`qallap-0.3.1-gnome.zip`](https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/qallap-0.3.1-gnome.zip) ثم ثبّته:
-
-   <div dir="ltr">
-
-   ```
-   gnome-extensions install --force qallap-0.3.1-gnome.zip
-   ```
-
-   </div>
+2. نزّل [`qallap-0.3.1-gnome.zip`](https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/qallap-0.3.1-gnome.zip) ثم ثبّته:<br><code dir="ltr">gnome-extensions install --force qallap-0.3.1-gnome.zip</code>
 3. سجّل الخروج ثم الدخول مرة واحدة.
-4. فعّلها:
-
-   <div dir="ltr">
-
-   ```
-   gnome-extensions enable qallap@ahmadramaddann.github.io
-   ```
-
-   </div>
+4. فعّلها:<br><code dir="ltr">gnome-extensions enable qallap@ahmadramaddann.github.io</code>
 
 تحتاج أن تكون العربية والإنجليزية (الأمريكية أو البريطانية) مضافتين في إعدادات لوحة المفاتيح. ولإزالتها:
 
