@@ -7,7 +7,7 @@
   <img src="docs/brand/logo-for-light.svg" alt="قلّاب Qallap" width="460">
 </picture>
 
-<h3>Turns wrong into right, and slow into fast!</h3>
+<h3>Wrong keys, right words. Long texts, short work.</h3>
 
 <p>Typed in the wrong keyboard layout, Arabic or English? Tap <b>Shift twice</b>.</p>
 <p>Tired of typing your long email every time? Add a shortcut and go.&nbsp;🚀</p>
