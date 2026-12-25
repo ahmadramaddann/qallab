@@ -61,12 +61,16 @@ d, date = {date}
 
 ### على أوبونتو (مرحلة أولى للتجربة)
 
-إضافة لسطح مكتب GNOME 50 على أوبونتو 26.04 (Wayland). فيها الآن: تحويل آخر كلمة بضغط Shift مرتين، وإرجاعها، وتحويل النص المحدد بـ Ctrl مع Shift مرتين، والإيقاف المؤقت من الأيقونة أو بـ Ctrl + Shift + F12. أما الاختصارات وسجل اللصق والنافذة فلم تُضَف بعد.
+إضافة لسطح مكتب GNOME 50 على أوبونتو 26.04 (Wayland). فيها الآن: تحويل آخر كلمة بضغط Shift مرتين، وإرجاعها، وتحويل النص المحدد بـ Ctrl مع Shift مرتين، والإيقاف المؤقت من الأيقونة أو بـ Ctrl + Shift + F12. والاختصارات: `=الاسم` ثم مسافة. أما سجل اللصق والنافذة فلم تُضَف بعد.
 
 1. إن كنت تستعمل `gswitch` فأوقفه أولًا، فلا يعمل الاثنان معًا.
 2. ثبّت الملف: `gnome-extensions install qallap@ahmadramaddann.github.io.zip`
 3. سجّل الخروج ثم الدخول مرة واحدة.
 4. فعّلها: `gnome-extensions enable qallap@ahmadramaddann.github.io`
+
+**ابدأ الاختصار دائمًا بعلامة =، فدونها لا يظهر شيء.** مثلًا `=سلام` ثم مسافة. ولإرجاع ما كتبت اضغط Shift مرتين فورًا.
+
+اختصاراتك في الملف `~/.config/qallap/shortcuts.txt`، سطر لكل اختصار بصيغة ملف ويندوز نفسها (`الاسم = النص`)، ويمكنك نسخ ملف `gswitch` إليه. تعمل التغييرات فورًا. وإن لم يوجد الملف عملت الأمثلة: `=سلام` و`=جزاك` و`=بسم` و`=d` و`=t`.
 
 تحتاج أن تكون العربية والإنجليزية (الأمريكية أو البريطانية) مضافتين في إعدادات لوحة المفاتيح. ولإزالتها: `gnome-extensions uninstall qallap@ahmadramaddann.github.io`
 
@@ -168,13 +172,20 @@ Ideas: [`suggestions/common.txt`](suggestions/common.txt).
 
 An extension for GNOME 50 on Ubuntu 26.04 (Wayland). It fixes the last word with a double
 Shift, puts it back, converts the selection with Ctrl + double Shift, and pauses from its
-icon or with Ctrl + Shift + F12. Shortcuts, paste history and the window are not in it
-yet.
+icon or with Ctrl + Shift + F12. Shortcuts work too: `=name`, then Space. Paste history
+and the window are not in it yet.
 
 1. If you use `gswitch`, stop it first: the two cannot work together.
 2. `gnome-extensions install qallap@ahmadramaddann.github.io.zip`
 3. Log out and in once.
 4. `gnome-extensions enable qallap@ahmadramaddann.github.io`
+
+**Start a shortcut with = every time: without it nothing appears.** For example `=d`,
+then Space. A double Shift at once puts back what you typed.
+
+Your shortcuts are in `~/.config/qallap/shortcuts.txt`, one `name = text` per line, as on
+Windows; a `gswitch` shortcuts file can be copied there. Changes count at once. With no
+file, the examples apply: `=سلام`, `=جزاك`, `=بسم`, `=d` and `=t`.
 
 Arabic and English (US or UK) must both be in your keyboard settings. To remove it:
 `gnome-extensions uninstall qallap@ahmadramaddann.github.io`

@@ -6,6 +6,9 @@ All notable changes to Qallab are listed here.
 
 - **Windows:** the Shortcuts tab of "How to use" now says first that a shortcut
   starts with `=`.
+- **Ubuntu:** shortcuts: `=name` then Space types the text from
+  `~/.config/qallap/shortcuts.txt`, in the format of Windows, and a double Shift
+  at once puts back what was typed.
 
 ## [0.3.1] - pre-release
 

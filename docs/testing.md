@@ -44,6 +44,9 @@ Then by hand on the real desktop, with `gswitch` stopped and made-up text. Type
 | Select, keep Ctrl held, double Shift: converted at once (Firefox: select with the mouse or Shift + arrows) | |
 | Super+Space and Alt+Tab, then a fix: works, no stuck key | |
 | Lock and unlock, sleep and wake: works, no stuck key; a pause is still on | |
+| `=سلام` then Space, and `=d`, with no shortcuts file: Text Editor, Firefox, Writer, a terminal | |
+| Double Shift at once after a shortcut: what was typed comes back (same four) | |
+| A `gswitch` shortcuts file copied to `~/.config/qallap/shortcuts.txt` works at once | |
 | The icon shows ق / Q and dims when paused; its menu reads well in Arabic | |
 | Holding a key, and typing fast for a minute: nothing lost or doubled | |
 
