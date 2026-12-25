@@ -48,8 +48,8 @@ font (Segoe UI) stays. The logo files hold outlines, so no font needs installing
 - Do not stretch, rotate or recolour the icon.
 - Write the name قلّاب in Arabic and Qallap in English.
 
-## Checked by the tests
+## Changing the brand
 
-`cargo test` fails if the program's icon differs from `icon.svg`, or if the tray's colours
-differ from `tokens.json`. To change the brand, change both in one pull request, then
-rebuild the `.ico` with `scripts/icon.py`.
+Change the files here and the program's copies (`crates/win/assets`, the tray colours in
+`crates/win/src/layouts.rs`) in one pull request, then rebuild the `.ico` with
+`scripts/icon.py`. See [HANDOFF.md](HANDOFF.md).
