@@ -27,17 +27,6 @@
 
 </div>
 
-<div dir="rtl" lang="ar">
-
-> [!WARNING]
-> **تجريبي:** لم يُجرَّب هذا الإصدار باليد بعد، فجرّبه على نص غير مهم. الملفات غير موقّعة، وسيحذّرك ويندوز.
-
-</div>
-
-> [!WARNING]
-> **Early release:** not yet tried by hand. Try it on unimportant text first. The files are
-> unsigned, so Windows will warn you.
-
 ---
 
 <div dir="rtl" lang="ar">
