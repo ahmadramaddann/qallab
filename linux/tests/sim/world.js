@@ -37,8 +37,9 @@ export class Signals {
 }
 
 export class Field {
-    constructor({erase = 'char', reports = true, selections = true, delay = 5, purpose = 0, hints = 0} = {}) {
-        Object.assign(this, {erase, reports, selections, delay, purpose, hints});
+    constructor({erase = 'char', reports = true, selections = true, delay = 5, purpose = 0, hints = 0,
+        app = 'org.example.Editor', hidesSpace = false} = {}) {
+        Object.assign(this, {erase, reports, selections, delay, purpose, hints, app, hidesSpace});
         this.chars = [];
         this.cursor = 0;
         this.anchor = null; // the other end of a selection
@@ -140,6 +141,9 @@ export class World {
         this.display = new Signals();
         this.selection = new Signals();
         this.display.get_selection = () => this.selection;
+        Object.defineProperty(this.display, 'focus_window', {
+            get: () => this.field && {get_wm_class: () => this.field.app},
+        });
         this.keymap = new Signals();
         this.sources = new Signals();
         this.sources.inputSources = {};
@@ -235,7 +239,13 @@ export class World {
             if (this.field !== field)
                 return;
             // As it is when the report is made.
-            this.im.around = [field.text, field.cursor, field.selections ? field.anchor ?? field.cursor : field.cursor];
+            let {text, cursor} = field;
+            // LibreOffice leaves out the space just typed at the end.
+            if (field.hidesSpace && cursor === field.chars.length && text.endsWith(' ')) {
+                text = text.slice(0, -1);
+                cursor--;
+            }
+            this.im.around = [text, cursor, field.selections ? field.anchor ?? cursor : cursor];
             this.im.emit('surrounding-text-set');
         });
     }

@@ -439,6 +439,21 @@ const cases = {
         await typed(field, [30]);
         equal(field.text, '=d a');
     },
+    async shortcut_space_unreported() {
+        const field = start(new Field({app: 'libreoffice-writer', hidesSpace: true}));
+        await typed(field, [30, 57, ...NAME]);
+        await world.run();
+        equal(field.text, 'a 25/12/2026 ');
+        await fixed(field);
+        equal(field.text, 'a =d ', 'undone');
+    },
+    // Elsewhere a missing space may mean the program kept the key for itself.
+    async shortcut_space_missing_elsewhere() {
+        const field = start(new Field({hidesSpace: true}));
+        await typed(field, [30, 57, ...NAME]);
+        await world.run();
+        equal(field.text, 'a =d ');
+    },
     async shortcut_files() {
         const {readFile} = await import(`file://${staging}/shortcuts.js`);
         const at = name => `${staging}/${name}`;

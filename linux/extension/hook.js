@@ -602,15 +602,18 @@ export class Hook {
             // has followed it, the very same report as before it will do.
             stale = () => this._typed?.text === job.was && this._report() === this._typed.report;
             const shown = () => !this._selecting() && (stale() ||
-                this._before()?.slice(-word.length).join('') === job.was);
+                this._before()?.slice(-word.length).join('') === job.was ||
+                this._spaceUnshown(job.was));
             // One limit for both waits, so that time is left for erasing.
             const wait = Math.max(1, start + WORD_SHOWN - now());
             if (word.length > 0 && !await this._until(shown, wait, live))
                 return abandon('refused');
-            const text = this._before();
+            let text = this._before();
             if (text === null || this._chord() || this._backspace)
                 return abandon('refused');
             stale = stale();
+            if (!stale && this._spaceUnshown(job.was))
+                text = [...text, ' '];
             left = stale ? this._typed.left
                 : text.slice(0, text.length - job.erase).slice(-COMPARED).join('');
             if (!stale && MARK.test(job.was))
@@ -697,6 +700,18 @@ export class Hook {
     _before() {
         const [text, cursor] = Main.inputMethod.getSurroundingText();
         return text === null ? null : [...text].slice(0, cursor);
+    }
+
+    /**
+     * Whether all of `was` is there but its last space, which LibreOffice
+     * leaves out of its report. Elsewhere a missing space may mean the program
+     * kept that key, and erasing would take a letter too many.
+     */
+    _spaceUnshown(was) {
+        const shown = was.slice(0, -1);
+        return was.endsWith(' ') && shown !== '' &&
+            /^libreoffice/i.test(global.display.focus_window?.get_wm_class() ?? '') &&
+            this._before()?.slice(-[...shown].length).join('') === shown;
     }
 
     /** All that the program last said, to compare with later. */
