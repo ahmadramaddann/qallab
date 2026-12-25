@@ -27,4 +27,7 @@ and GNOME. Write the failing
 test first. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and
 [docs/testing.md](docs/testing.md).
 
+Anything people see (icons, pages, release pictures) follows the brand in
+[docs/brand](docs/brand/README.md).
+
 Commit messages: `type(scope): summary`, for example `fix(core): count lam-alef`.

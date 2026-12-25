@@ -1,8 +1,42 @@
-# قلّاب Qallap
+<div align="center">
 
-**يقلب الخطأ صح!** — fixes text typed in the wrong keyboard layout on Windows 10 and 11.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-for-dark.svg">
+  <img src="docs/brand/logo-for-light.svg" alt="قلّاب Qallap" width="460">
+</picture>
 
-[العربية](#العربية) · [English](#english)
+<h3 dir="rtl">يقلب الخطأ صح!</h3>
+
+<p dir="rtl">كتبتَ بلوحة المفاتيح الخاطئة؟ اضغط <b>Shift مرتين</b>.</p>
+<p>Typed in the wrong keyboard layout, Arabic or English? Tap <b>Shift twice</b>.</p>
+
+<a href="https://github.com/ahmadramaddann/qallap/releases/latest/download/qallap-setup.exe"><img src="docs/media/download-windows.svg" alt="تنزيل لويندوز · Download for Windows" width="250"></a>
+<a href="https://github.com/ahmadramaddann/qallap/releases/latest/download/qallap-gnome.zip"><img src="docs/media/download-ubuntu.svg" alt="تنزيل لأوبونتو · Download for Ubuntu" width="250"></a>
+<br>
+<a href="https://github.com/ahmadramaddann/qallap/releases/latest/download/qallap-portable.zip"><img src="docs/media/download-portable.svg" alt="النسخة المحمولة · Portable for Windows" width="180"></a>
+
+<p>Windows 10 · 11 &nbsp;|&nbsp; Ubuntu 26.04, GNOME 50 (first stage) &nbsp;|&nbsp; <a href="https://github.com/ahmadramaddann/qallap/releases/latest/download/SHA256SUMS">SHA256SUMS</a></p>
+
+[![CI](https://github.com/ahmadramaddann/qallap/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ahmadramaddann/qallap/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/ahmadramaddann/qallap?include_prereleases&color=2861EC)](https://github.com/ahmadramaddann/qallap/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-0AA595)](LICENSE)
+
+<img src="docs/media/demo.gif" alt="رسم توضيحي: lvpfh تصير «مرحبا» بعد ضغط Shift مرتين" width="640">
+
+<p><a href="#العربية">العربية</a> · <a href="#english">English</a></p>
+
+</div>
+
+<div dir="rtl" lang="ar">
+
+> [!WARNING]
+> **تجريبي:** لم يُجرَّب هذا الإصدار باليد بعد، فجرّبه على نص غير مهم. الملفات غير موقّعة، وسيحذّرك ويندوز.
+
+</div>
+
+> [!WARNING]
+> **Early release:** not yet tried by hand. Try it on unimportant text first. The files are
+> unsigned, so Windows will warn you.
 
 ---
 
@@ -33,9 +67,11 @@
 
 أبقِ Ctrl وAlt مضغوطين واضغط V مرة بعد مرة حتى تصل إلى ما تريد، ثم ارفع يدك. يُحفظ آخر 20 نصًا **في الذاكرة فقط** ويزول بإغلاق البرنامج، ولا يُحفظ ما وسمه مدير كلمات المرور بأنه سري ولا ما نُسخ في حقل كلمة مرور. يُمسح السجل من قائمة الأيقونة «مسح سجل اللصق»، ويُعطَّل بالإعداد `paste-history-size = 0`. برنامج Word وExcel يستعملان Ctrl + Alt + V للّصق الخاص: غيّر المفتاح بالإعداد `paste-cycle`.
 
-### التثبيت
+### التثبيت على ويندوز
 
-نزّل من صفحة الإصدارات ملف `qallap-…-setup.exe` (أو النسخة المحمولة `zip`). الإصدارات الأولى **غير موقّعة** فسيحذّرك ويندوز؛ تأكد من الملف بمقارنة بصمته مع `SHA256SUMS`.
+1. نزّل [`qallap-setup.exe`](https://github.com/ahmadramaddann/qallap/releases/latest/download/qallap-setup.exe) (أو [النسخة المحمولة](https://github.com/ahmadramaddann/qallap/releases/latest/download/qallap-portable.zip)).
+2. تأكد من الملف بمقارنة بصمته مع [`SHA256SUMS`](https://github.com/ahmadramaddann/qallap/releases/latest/download/SHA256SUMS): في PowerShell اكتب `Get-FileHash qallap-setup.exe`.
+3. شغّله. إن حذّرك ويندوز فلأن الملف **غير موقّع**.
 
 ### النافذة: اختصاراتك والتجربة
 
@@ -64,7 +100,7 @@ d, date = {date}
 إضافة لسطح مكتب GNOME 50 على أوبونتو 26.04 (Wayland). فيها الآن: تحويل آخر كلمة بضغط Shift مرتين، وإرجاعها، وتحويل النص المحدد بـ Ctrl مع Shift مرتين، والإيقاف المؤقت من الأيقونة أو بـ Ctrl + Shift + F12. أما الاختصارات وسجل اللصق والنافذة فلم تُضَف بعد.
 
 1. إن كنت تستعمل `gswitch` فأوقفه أولًا، فلا يعمل الاثنان معًا.
-2. ثبّت الملف: `gnome-extensions install qallap@ahmadramaddann.github.io.zip`
+2. نزّل [`qallap-gnome.zip`](https://github.com/ahmadramaddann/qallap/releases/latest/download/qallap-gnome.zip) ثم ثبّته: `gnome-extensions install --force qallap-gnome.zip`
 3. سجّل الخروج ثم الدخول مرة واحدة.
 4. فعّلها: `gnome-extensions enable qallap@ahmadramaddann.github.io`
 
@@ -137,10 +173,13 @@ password manager marks as secret, and copies made in a password field, are not k
 the history from the tray menu, or turn it off with `paste-history-size = 0`. Word and Excel
 use Ctrl + Alt + V for Paste Special: change the key with `paste-cycle`.
 
-### Install
+### Install on Windows
 
-Get `qallap-…-setup.exe` (or the portable zip) from the releases page. Early releases are
-**unsigned**, so Windows will warn you; compare the file with `SHA256SUMS`.
+1. Download [`qallap-setup.exe`](https://github.com/ahmadramaddann/qallap/releases/latest/download/qallap-setup.exe) (or the
+   [portable zip](https://github.com/ahmadramaddann/qallap/releases/latest/download/qallap-portable.zip)).
+2. Check it against [`SHA256SUMS`](https://github.com/ahmadramaddann/qallap/releases/latest/download/SHA256SUMS): in PowerShell,
+   `Get-FileHash qallap-setup.exe`.
+3. Run it. Windows warns because the file is **unsigned**.
 
 ### The window: your shortcuts and a box to try
 
@@ -172,7 +211,8 @@ icon or with Ctrl + Shift + F12. Shortcuts, paste history and the window are not
 yet.
 
 1. If you use `gswitch`, stop it first: the two cannot work together.
-2. `gnome-extensions install qallap@ahmadramaddann.github.io.zip`
+2. Download [`qallap-gnome.zip`](https://github.com/ahmadramaddann/qallap/releases/latest/download/qallap-gnome.zip), then
+   `gnome-extensions install --force qallap-gnome.zip`
 3. Log out and in once.
 4. `gnome-extensions enable qallap@ahmadramaddann.github.io`
 
@@ -242,6 +282,11 @@ linux/build.sh             # the GNOME extension; needs the wasm32-unknown-unkno
 
 See [CONTRIBUTING.md](CONTRIBUTING.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and
 [SECURITY.md](SECURITY.md).
+
+## Contributing and brand
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md). The icon, colours and type are fixed in
+[docs/brand](docs/brand/README.md).
 
 ## Credits
 
