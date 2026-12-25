@@ -12,12 +12,12 @@
 <p dir="rtl">يحوّل الكلمة أو التحديد &nbsp;|&nbsp; اختصارات لعباراتك الطويلة &nbsp;|&nbsp; لصق آخر 20 منسوخًا &nbsp;|&nbsp; لا يتصل بالشبكة &nbsp;|&nbsp; مجاني ومفتوح المصدر</p>
 <p>Typed in the wrong keyboard layout, Arabic or English? Tap <b>Shift twice</b>.</p>
 
-<a href="https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/qallap-0.3.1-setup.exe"><img src="docs/media/download-windows.svg" alt="تنزيل لويندوز (تجريبي) · Download for Windows (beta)" width="250"></a>
-<a href="https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/qallap-0.3.1-gnome.zip"><img src="docs/media/download-ubuntu.svg" alt="تنزيل لأوبونتو (تجريبي) · Download for Ubuntu (beta)" width="250"></a>
+<a href="https://github.com/ahmadramaddann/qallap/releases/download/v0.4.0/qallap-0.4.0-setup.exe"><img src="docs/media/download-windows.svg" alt="تنزيل لويندوز (تجريبي) · Download for Windows (beta)" width="250"></a>
+<a href="https://github.com/ahmadramaddann/qallap/releases/download/v0.4.0/qallap-0.4.0-gnome.zip"><img src="docs/media/download-ubuntu.svg" alt="تنزيل لأوبونتو (تجريبي) · Download for Ubuntu (beta)" width="250"></a>
 <br>
-<a href="https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/qallap-0.3.1-portable.zip"><img src="docs/media/download-portable.svg" alt="النسخة المحمولة (تجريبي) · Portable for Windows (beta)" width="180"></a>
+<a href="https://github.com/ahmadramaddann/qallap/releases/download/v0.4.0/qallap-0.4.0-portable.zip"><img src="docs/media/download-portable.svg" alt="النسخة المحمولة (تجريبي) · Portable for Windows (beta)" width="180"></a>
 
-<p>Windows 10 · 11 &nbsp;|&nbsp; Ubuntu 26.04, GNOME 50 (first stage) &nbsp;|&nbsp; <a href="https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/SHA256SUMS">SHA256SUMS</a></p>
+<p>Windows 10 · 11 &nbsp;|&nbsp; Ubuntu 26.04, GNOME 50 (first stage) &nbsp;|&nbsp; <a href="https://github.com/ahmadramaddann/qallap/releases/download/v0.4.0/SHA256SUMS">SHA256SUMS</a></p>
 
 [![CI](https://github.com/ahmadramaddann/qallap/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ahmadramaddann/qallap/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/ahmadramaddann/qallap?include_prereleases&color=2861EC)](https://github.com/ahmadramaddann/qallap/releases)
@@ -64,8 +64,8 @@
 
 ### <picture><img src="docs/media/icons/install.svg" alt="" width="26" height="26"></picture>&nbsp;التثبيت على ويندوز
 
-1. نزّل [`qallap-0.3.1-setup.exe`](https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/qallap-0.3.1-setup.exe) (أو [النسخة المحمولة](https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/qallap-0.3.1-portable.zip)).
-2. تأكد من الملف بمقارنة بصمته مع [`SHA256SUMS`](https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/SHA256SUMS): في PowerShell اكتب:<br>`Get-FileHash qallap-0.3.1-setup.exe`
+1. نزّل [`qallap-0.4.0-setup.exe`](https://github.com/ahmadramaddann/qallap/releases/download/v0.4.0/qallap-0.4.0-setup.exe) (أو [النسخة المحمولة](https://github.com/ahmadramaddann/qallap/releases/download/v0.4.0/qallap-0.4.0-portable.zip)).
+2. تأكد من الملف بمقارنة بصمته مع [`SHA256SUMS`](https://github.com/ahmadramaddann/qallap/releases/download/v0.4.0/SHA256SUMS): في PowerShell اكتب:<br>`Get-FileHash qallap-0.4.0-setup.exe`
 3. شغّله. إن حذّرك ويندوز فلأن الملف **غير موقّع**.
 
 ### <picture><img src="docs/media/icons/window.svg" alt="" width="26" height="26"></picture>&nbsp;النافذة: اختصاراتك والتجربة
@@ -97,7 +97,7 @@ d, date = {date}
 إضافة لسطح مكتب GNOME 50 على أوبونتو 26.04 (Wayland). فيها الآن: تحويل آخر كلمة بضغط Shift مرتين، وإرجاعها، وتحويل النص المحدد بـ Ctrl مع Shift مرتين، والإيقاف المؤقت من الأيقونة أو بـ Ctrl&nbsp;+&nbsp;Shift&nbsp;+&nbsp;F12. والاختصارات: `=الاسم` ثم مسافة. أما سجل اللصق والنافذة فلم تُضَف بعد.
 
 1. إن كنت تستعمل `gswitch` فأوقفه أولًا، فلا يعمل الاثنان معًا.
-2. نزّل [`qallap-0.3.1-gnome.zip`](https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/qallap-0.3.1-gnome.zip) ثم ثبّته:<br>`gnome-extensions install --force qallap-0.3.1-gnome.zip`
+2. نزّل [`qallap-0.4.0-gnome.zip`](https://github.com/ahmadramaddann/qallap/releases/download/v0.4.0/qallap-0.4.0-gnome.zip) ثم ثبّته:<br>`gnome-extensions install --force qallap-0.4.0-gnome.zip`
 3. سجّل الخروج ثم الدخول مرة واحدة.
 4. فعّلها:<br>`gnome-extensions enable qallap@ahmadramaddann.github.io`
 
@@ -194,10 +194,10 @@ use Ctrl + Alt + V for Paste Special: change the key with `paste-cycle`.
 
 ### <picture><img src="docs/media/icons/install.svg" alt="" width="26" height="26"></picture>&nbsp;Install on Windows
 
-1. Download [`qallap-0.3.1-setup.exe`](https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/qallap-0.3.1-setup.exe) (or the
-   [portable zip](https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/qallap-0.3.1-portable.zip)).
-2. Check it against [`SHA256SUMS`](https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/SHA256SUMS): in PowerShell,
-   `Get-FileHash qallap-0.3.1-setup.exe`.
+1. Download [`qallap-0.4.0-setup.exe`](https://github.com/ahmadramaddann/qallap/releases/download/v0.4.0/qallap-0.4.0-setup.exe) (or the
+   [portable zip](https://github.com/ahmadramaddann/qallap/releases/download/v0.4.0/qallap-0.4.0-portable.zip)).
+2. Check it against [`SHA256SUMS`](https://github.com/ahmadramaddann/qallap/releases/download/v0.4.0/SHA256SUMS): in PowerShell,
+   `Get-FileHash qallap-0.4.0-setup.exe`.
 3. Run it. Windows warns because the file is **unsigned**.
 
 ### <picture><img src="docs/media/icons/window.svg" alt="" width="26" height="26"></picture>&nbsp;The window: your shortcuts and a box to try
@@ -230,8 +230,8 @@ icon or with Ctrl + Shift + F12. Shortcuts work too: `=name`, then Space. Paste 
 and the window are not in it yet.
 
 1. If you use `gswitch`, stop it first: the two cannot work together.
-2. Download [`qallap-0.3.1-gnome.zip`](https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/qallap-0.3.1-gnome.zip), then
-   `gnome-extensions install --force qallap-0.3.1-gnome.zip`
+2. Download [`qallap-0.4.0-gnome.zip`](https://github.com/ahmadramaddann/qallap/releases/download/v0.4.0/qallap-0.4.0-gnome.zip), then
+   `gnome-extensions install --force qallap-0.4.0-gnome.zip`
 3. Log out and in once.
 4. `gnome-extensions enable qallap@ahmadramaddann.github.io`
 
