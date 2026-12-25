@@ -1,5 +1,5 @@
-//! The window: the shortcuts and a box to try them in. It runs on the tray's
-//! thread.
+//! The window: the shortcuts, a box to try them in, and the keys. It runs on
+//! the tray's thread.
 
 use qallap_core::shortcuts::{LocalTime, fill};
 use qallap_core::shortcuts_doc::Entry;
@@ -15,11 +15,12 @@ pub fn rows(entries: &[Entry], now: LocalTime) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The window's two pages.
+/// The window's pages.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
     Shortcuts,
     HowTo,
+    Keys,
     About,
 }
 
@@ -42,6 +43,8 @@ pub fn keeps_a_name(names: &[String], typed: &str) -> bool {
 pub fn scale(size: i32, dpi: u32) -> i32 {
     (size * dpi as i32 + 48) / 96
 }
+
+pub mod keys;
 
 #[cfg(windows)]
 mod canvas;

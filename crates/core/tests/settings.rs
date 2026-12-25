@@ -136,3 +136,32 @@ fn bom_is_accepted() {
     assert_eq!(settings.options.trigger, Trigger::DoubleCtrl);
     assert!(bad.is_empty());
 }
+
+#[test]
+fn the_keys_can_be_chosen_and_written_back() {
+    use qallap_core::settings::trigger_name;
+
+    for value in [
+        "double-shift",
+        "double-ctrl",
+        "ctrl+shift",
+        "alt+shift",
+        "f8",
+        "scroll-lock",
+        "ctrl+shift+v",
+        "ctrl+alt+enter",
+        "shift+f9",
+    ] {
+        let (settings, bad) =
+            parse_settings(&format!("trigger = {value}\nselection-trigger = {value}"));
+        assert!(bad.is_empty(), "{value}");
+        assert_eq!(trigger_name(settings.options.trigger), value);
+        assert_eq!(settings.options.selection, Some(settings.options.trigger));
+    }
+    let (settings, bad) = parse_settings("selection-trigger = f5\nselection-trigger = auto");
+    assert!(bad.is_empty());
+    assert_eq!(settings.options.selection, None);
+    // Ordinary typing is never a gesture.
+    let (_, bad) = parse_settings("trigger = shift+v\ntrigger = v\nselection-trigger = shift");
+    assert_eq!(bad, [1, 2, 3]);
+}

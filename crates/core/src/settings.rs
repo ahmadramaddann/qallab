@@ -48,6 +48,12 @@ fn apply(settings: &mut Settings, line: &str) -> Option<()> {
     let lower = value.to_ascii_lowercase();
     match key.trim().to_ascii_lowercase().as_str() {
         "trigger" => settings.options.trigger = trigger(&lower)?,
+        "selection-trigger" => {
+            settings.options.selection = match lower.as_str() {
+                "auto" => None,
+                value => Some(trigger(value)?),
+            };
+        }
         "double-tap-ms" => {
             settings.options.double_tap_ms =
                 lower.parse().ok().filter(|ms| (100..=2000).contains(ms))?;
@@ -99,9 +105,56 @@ fn trigger(value: &str) -> Option<Trigger> {
     match value {
         "double-shift" => Some(Trigger::DoubleShift),
         "double-ctrl" => Some(Trigger::DoubleCtrl),
+        "ctrl+shift" => Some(Trigger::CtrlShift),
+        "alt+shift" => Some(Trigger::AltShift),
+        _ if value.contains('+') => hotkey(value).map(Trigger::Combo),
         _ => named_key(value).map(Trigger::Key),
     }
 }
+
+/// The value a settings file gives this trigger.
+pub fn trigger_name(trigger: Trigger) -> String {
+    match trigger {
+        Trigger::DoubleShift => "double-shift".to_owned(),
+        Trigger::DoubleCtrl => "double-ctrl".to_owned(),
+        Trigger::CtrlShift => "ctrl+shift".to_owned(),
+        Trigger::AltShift => "alt+shift".to_owned(),
+        Trigger::Key(scan) => name_of(scan),
+        Trigger::Combo(key) => {
+            let held = [
+                (key.ctrl, "ctrl+"),
+                (key.shift, "shift+"),
+                (key.alt, "alt+"),
+            ];
+            let mut name: String = held.iter().filter(|h| h.0).map(|h| h.1).collect();
+            name.push_str(&name_of(key.scan));
+            name
+        }
+    }
+}
+
+/// The name of a key that [`hotkey`] accepts.
+fn name_of(scan: u16) -> String {
+    match scan {
+        scan::ENTER => "enter".to_owned(),
+        0x45 => "pause".to_owned(),
+        0x46 => "scroll-lock".to_owned(),
+        0x57 => "f11".to_owned(),
+        0x58 => "f12".to_owned(),
+        0x3B..=0x44 => format!("f{}", scan - 0x3A),
+        _ => TYPING_ROWS
+            .iter()
+            .find_map(|&(row, first)| row.chars().nth(usize::from(scan.checked_sub(first)?)))
+            .map_or_else(String::new, String::from),
+    }
+}
+
+const TYPING_ROWS: [(&str, u16); 4] = [
+    ("1234567890", 0x02),
+    ("qwertyuiop", 0x10),
+    ("asdfghjkl", 0x1E),
+    ("zxcvbnm", 0x2C),
+];
 
 /// Keys that type nothing, by name.
 fn named_key(name: &str) -> Option<u16> {
@@ -119,17 +172,12 @@ fn named_key(name: &str) -> Option<u16> {
 
 /// Letters and digits, by their US positions.
 fn typing_key(name: &str) -> Option<u16> {
-    const ROWS: [(&str, u16); 4] = [
-        ("1234567890", 0x02),
-        ("qwertyuiop", 0x10),
-        ("asdfghjkl", 0x1E),
-        ("zxcvbnm", 0x2C),
-    ];
     let mut chars = name.chars();
     let (c, None) = (chars.next()?, chars.next()) else {
         return None;
     };
-    ROWS.iter()
+    TYPING_ROWS
+        .iter()
         .find_map(|&(row, first)| Some(first + u16::try_from(row.find(c)?).ok()?))
 }
 

@@ -44,8 +44,13 @@ pub const SETTINGS_EXAMPLE: &str = "\
 # Qallap settings — إعدادات قلّاب
 # Remove the # in front of a line to change it. Saved changes apply by themselves.
 #
-# The gesture: double-shift, double-ctrl, pause, scroll-lock, or f1 to f12.
+# The gesture that fixes the last word (the Keys page sets these two):
+# double-shift, double-ctrl, ctrl+shift, alt+shift, pause, scroll-lock,
+# f1 to f12, or a combination with ctrl or alt, such as ctrl+shift+v.
 # trigger = double-shift
+# The gesture that converts a selection. auto holds Ctrl (Shift for
+# double-ctrl) with the one above, or Ctrl with double Shift.
+# selection-trigger = auto
 # The longest time between the two taps, in milliseconds (100 to 2000).
 # double-tap-ms = 400
 # Pause and resume.
@@ -76,10 +81,17 @@ pub fn welcome_due(dir: &Path, version: &str) -> bool {
 
 /// The settings text with the menu language set, everything else as it was.
 pub fn set_language(text: &str, lang: Lang) -> String {
-    let line = match lang {
-        Lang::Arabic => "language = ar",
-        Lang::English => "language = en",
+    let value = match lang {
+        Lang::Arabic => "ar",
+        Lang::English => "en",
     };
+    set_setting(text, "language", value)
+}
+
+/// The settings text with `key` set to `value`, everything else as it was.
+pub fn set_setting(text: &str, key: &str, value: &str) -> String {
+    let line = format!("{key} = {value}");
+    let wanted = key;
     let ending = if text.contains("\r\n") { "\r\n" } else { "\n" };
     let mut found = false;
     let mut new: String = text
@@ -89,7 +101,7 @@ pub fn set_language(text: &str, lang: Lang) -> String {
             let sets_it = body.split_once('=').is_some_and(|(key, _)| {
                 key.trim_start_matches('\u{feff}')
                     .trim()
-                    .eq_ignore_ascii_case("language")
+                    .eq_ignore_ascii_case(wanted)
             });
             if sets_it {
                 found = true;
@@ -103,7 +115,7 @@ pub fn set_language(text: &str, lang: Lang) -> String {
         if !new.is_empty() && !new.ends_with('\n') {
             new.push_str(ending);
         }
-        new.push_str(line);
+        new.push_str(&line);
         new.push_str(ending);
     }
     new

@@ -1,7 +1,8 @@
 //! What a tab's picture shows at a given moment.
 
 use qallap_core::engine::{Hotkey, Options};
-use qallap_core::gesture::Trigger;
+use qallap_core::gesture::{Trigger, selection_keys};
+use qallap_core::keys::Modifier;
 use qallap_core::shortcuts::{LocalTime, fill};
 
 use crate::help::Feature;
@@ -49,13 +50,13 @@ pub fn frame(feature: Feature, options: &Options, lang: Lang, now: LocalTime, ms
     };
     match feature {
         Feature::FixWord => {
-            frame.caps = gesture(options.trigger, false, 1200, ms);
+            frame.caps = gesture(options, false, 1200, ms);
             let done = ms >= 1800;
             frame.text = if done { "مرحبا" } else { "lvpfh" }.to_owned();
             frame.letter = if done { 'ق' } else { 'Q' };
         }
         Feature::Selection => {
-            frame.caps = gesture(options.trigger, true, 1600, ms);
+            frame.caps = gesture(options, true, 1600, ms);
             let done = ms >= 2400;
             frame.text = if done {
                 "السلام عليكم"
@@ -129,24 +130,33 @@ fn cap(label: &str, down: bool) -> Cap {
 }
 
 /// The keys of the gesture that fixes a word or a selection, starting at `from`.
-fn gesture(trigger: Trigger, selection: bool, from: u32, ms: u32) -> Vec<Cap> {
-    let (key, with) = match trigger {
-        Trigger::DoubleShift => ("Shift".to_owned(), "Ctrl"),
-        Trigger::DoubleCtrl => ("Ctrl".to_owned(), "Shift"),
-        Trigger::Key(scan) => (key_name(scan), "Ctrl"),
-    };
-    let twice = !matches!(trigger, Trigger::Key(_));
-    let down = pressed(ms, from + 50) || twice && pressed(ms, from + 350);
-    let down = if selection {
-        down
+fn gesture(options: &Options, selection: bool, from: u32, ms: u32) -> Vec<Cap> {
+    let (trigger, with) = if selection {
+        selection_keys(options.trigger, options.selection)
     } else {
-        pressed(ms, from) || twice && pressed(ms, from + 300)
+        (options.trigger, None)
     };
+    // With a key held first, the others follow it.
+    let start = if with.is_some() { from + 50 } else { from };
+    let tapped = pressed(ms, start);
+    let twice = tapped || pressed(ms, start + 300);
     let mut caps = Vec::new();
-    if selection {
-        caps.push(cap(with, (from..from + 600).contains(&ms)));
+    if let Some(held) = with {
+        let label = if held == Modifier::Shift {
+            "Shift"
+        } else {
+            "Ctrl"
+        };
+        caps.push(cap(label, (from..from + 600).contains(&ms)));
     }
-    caps.push(Cap { label: key, down });
+    match trigger {
+        Trigger::DoubleShift => caps.push(cap("Shift", twice)),
+        Trigger::DoubleCtrl => caps.push(cap("Ctrl", twice)),
+        Trigger::CtrlShift => caps.extend([cap("Ctrl", tapped), cap("Shift", tapped)]),
+        Trigger::AltShift => caps.extend([cap("Alt", tapped), cap("Shift", tapped)]),
+        Trigger::Key(scan) => caps.push(cap(&key_name(scan), tapped)),
+        Trigger::Combo(key) => caps.extend(hotkey(key, tapped, tapped)),
+    }
     caps
 }
 

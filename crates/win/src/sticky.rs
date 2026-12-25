@@ -4,8 +4,6 @@
 use std::fs;
 use std::path::Path;
 
-use qallap_core::gesture::Trigger;
-
 /// Left in the data folder while the shortcut is off because of Qallap, so that
 /// the way back is still offered after a restart.
 const MARK: &str = "sticky-shortcut-off";
@@ -32,10 +30,16 @@ pub enum Offer {
 }
 
 /// `turned_off_here` says it was Qallap that turned the shortcut off.
-pub fn offer(sticky_on: bool, shortcut_on: bool, trigger: Trigger, turned_off_here: bool) -> Offer {
+/// `double_shift` says whether one of the gestures presses Shift twice.
+pub fn offer(
+    sticky_on: bool,
+    shortcut_on: bool,
+    double_shift: bool,
+    turned_off_here: bool,
+) -> Offer {
     match (sticky_on, shortcut_on) {
         (false, false) if turned_off_here => Offer::TurnBackOn,
-        (false, true) if trigger == Trigger::DoubleShift => Offer::TurnOff,
+        (false, true) if double_shift => Offer::TurnOff,
         _ => Offer::Nothing,
     }
 }
@@ -120,34 +124,22 @@ mod tests {
     #[test]
     fn warns_only_for_double_shift_with_the_shortcut_on() {
         use Offer::{Nothing, TurnOff};
-        assert_eq!(offer(false, true, Trigger::DoubleShift, false), TurnOff);
-        assert_eq!(offer(false, true, Trigger::DoubleCtrl, false), Nothing);
-        assert_eq!(offer(false, true, Trigger::Key(0x3F), false), Nothing);
-        assert_eq!(offer(false, false, Trigger::DoubleShift, false), Nothing);
+        assert_eq!(offer(false, true, true, false), TurnOff);
+        assert_eq!(offer(false, true, false, false), Nothing);
+        assert_eq!(offer(false, true, false, false), Nothing);
+        assert_eq!(offer(false, false, true, false), Nothing);
     }
 
     #[test]
     fn says_nothing_to_someone_who_uses_sticky_keys() {
-        assert_eq!(
-            offer(true, true, Trigger::DoubleShift, false),
-            Offer::Nothing
-        );
-        assert_eq!(
-            offer(true, false, Trigger::DoubleShift, true),
-            Offer::Nothing
-        );
+        assert_eq!(offer(true, true, true, false), Offer::Nothing);
+        assert_eq!(offer(true, false, true, true), Offer::Nothing);
     }
 
     #[test]
     fn offers_to_turn_back_on_only_what_was_turned_off_here() {
-        assert_eq!(
-            offer(false, false, Trigger::DoubleShift, true),
-            Offer::TurnBackOn
-        );
+        assert_eq!(offer(false, false, true, true), Offer::TurnBackOn);
         // Turned on again from Windows: there is something to turn off again.
-        assert_eq!(
-            offer(false, true, Trigger::DoubleShift, true),
-            Offer::TurnOff
-        );
+        assert_eq!(offer(false, true, true, true), Offer::TurnOff);
     }
 }
