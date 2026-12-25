@@ -26,3 +26,26 @@ jobs:
         run: |
           $files = Get-ChildItem dist -File | Select-Object -ExpandProperty FullName
           gh release create $env:GITHUB_REF_NAME $files --draft --prerelease --verify-tag --title "Qallap $env:GITHUB_REF_NAME" --notes-file CHANGELOG.md
+
+  gnome:
+    name: GNOME extension
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup target add wasm32-unknown-unknown
+      - run: linux/build.sh
+      - name: Add the extension to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          built="dist/qallap@ahmadramaddann.github.io.zip"
+          cp "$built" "dist/qallap-$version-gnome.zip"
+          cp "$built" dist/qallap-gnome.zip
+          gh release download "$GITHUB_REF_NAME" --pattern SHA256SUMS --dir dist
+          # Windows wrote the file with CRLF, which `sha256sum -c` does not read.
+          sed -i 's/\r$//' dist/SHA256SUMS
+          (cd dist && sha256sum "qallap-$version-gnome.zip" qallap-gnome.zip >> SHA256SUMS)
+          gh release upload "$GITHUB_REF_NAME" "dist/qallap-$version-gnome.zip" \
+            dist/qallap-gnome.zip dist/SHA256SUMS --clobber
