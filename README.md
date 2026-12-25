@@ -8,6 +8,7 @@
 <h3 dir="rtl">يقلب الخطأ صح ويجعل البطيء سريع!</h3>
 
 <p dir="rtl">كتبتَ بلوحة المفاتيح الخاطئة؟ اضغط <b>Shift مرتين</b>.</p>
+<p dir="rtl">مللت من كتابة بريدك الطويل كل مرة؟ أضف اختصارًا وانطلق.</p>
 <p dir="rtl">يحوّل الكلمة أو التحديد &nbsp;|&nbsp; اختصارات لعباراتك الطويلة &nbsp;|&nbsp; لصق آخر 20 منسوخًا &nbsp;|&nbsp; لا يتصل بالشبكة &nbsp;|&nbsp; مجاني ومفتوح المصدر</p>
 <p>Typed in the wrong keyboard layout, Arabic or English? Tap <b>Shift twice</b>.</p>
 
@@ -45,26 +46,35 @@
 | Ctrl مع Shift مرتين | تحويل النص المحدد |
 | `=الاسم` ثم مسافة | كتابة نص الاختصار |
 | Shift مرتين بعد الاختصار مباشرة | إرجاع ما كتبته |
-| Ctrl + Shift + F12 | إيقاف مؤقت أو استئناف |
-| Ctrl + Alt + V | لصق أحدث ما نسخت؛ وكل ضغطة أخرى تستبدله بالأقدم منه |
-| Ctrl + Alt + Shift + V | إضافة النسخة الأقدم التالية بعد الملصق |
-| Ctrl + Alt + Shift + Enter | إضافتها في سطر جديد |
+| Ctrl&nbsp;+&nbsp;Shift&nbsp;+&nbsp;F12 | إيقاف مؤقت أو استئناف |
+| Ctrl&nbsp;+&nbsp;Alt&nbsp;+&nbsp;V | لصق أحدث ما نسخت؛ وكل ضغطة أخرى تستبدله بالأقدم منه |
+| Ctrl&nbsp;+&nbsp;Alt&nbsp;+&nbsp;Shift&nbsp;+&nbsp;V | إضافة النسخة الأقدم التالية بعد الملصق |
+| Ctrl&nbsp;+&nbsp;Alt&nbsp;+&nbsp;Shift&nbsp;+&nbsp;Enter | إضافتها في سطر جديد |
 | Esc مع بقاء Ctrl وAlt | محو ما لصقته في هذه المرة |
 
-«Shift مرتين» أي ضغطتان على **المفتاح نفسه** خلال أقل من نصف ثانية دون مفتاح بينهما.
+&rlm;«Shift مرتين» أي ضغطتان على **المفتاح نفسه** خلال أقل من نصف ثانية دون مفتاح بينهما.
 
 <p align="center"><img src="docs/media/selection.gif" alt="رسم توضيحي: تحديد نص كُتب بلوحة خاطئة ثم Ctrl مع Shift مرتين فيصير «السلام عليكم»" width="640"></p>
 
 ### لصق ما نسخته سابقًا
 
-أبقِ Ctrl وAlt مضغوطين واضغط V مرة بعد مرة حتى تصل إلى ما تريد، ثم ارفع يدك. يُحفظ آخر 20 نصًا **في الذاكرة فقط** ويزول بإغلاق البرنامج، ولا يُحفظ ما وسمه مدير كلمات المرور بأنه سري ولا ما نُسخ في حقل كلمة مرور. يُمسح السجل من قائمة الأيقونة «مسح سجل اللصق»، ويُعطَّل بالإعداد `paste-history-size = 0`. برنامج Word وExcel يستعملان Ctrl + Alt + V للّصق الخاص: غيّر المفتاح بالإعداد `paste-cycle`.
+أبقِ Ctrl وAlt مضغوطين واضغط V مرة بعد مرة حتى تصل إلى ما تريد، ثم ارفع يدك. يُحفظ آخر 20 نصًا **في الذاكرة فقط** ويزول بإغلاق البرنامج، ولا يُحفظ ما وسمه مدير كلمات المرور بأنه سري ولا ما نُسخ في حقل كلمة مرور. يُمسح السجل من قائمة الأيقونة «مسح سجل اللصق»، ويُعطَّل بالإعداد `paste-history-size = 0`. برنامج Word وExcel يستعملان Ctrl&nbsp;+&nbsp;Alt&nbsp;+&nbsp;V للّصق الخاص: غيّر المفتاح بالإعداد `paste-cycle`.
 
 <p align="center"><img src="docs/media/paste.gif" alt="رسم توضيحي: Ctrl وAlt مع V مرة بعد مرة يلصق المنسوخات من الأحدث إلى الأقدم" width="640"></p>
 
 ### التثبيت على ويندوز
 
 1. نزّل [`qallap-0.3.1-setup.exe`](https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/qallap-0.3.1-setup.exe) (أو [النسخة المحمولة](https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/qallap-0.3.1-portable.zip)).
-2. تأكد من الملف بمقارنة بصمته مع [`SHA256SUMS`](https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/SHA256SUMS): في PowerShell اكتب `Get-FileHash qallap-0.3.1-setup.exe`.
+2. تأكد من الملف بمقارنة بصمته مع [`SHA256SUMS`](https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/SHA256SUMS): في PowerShell اكتب:
+
+   <div dir="ltr">
+
+   ```
+   Get-FileHash qallap-0.3.1-setup.exe
+   ```
+
+   </div>
+
 3. شغّله. إن حذّرك ويندوز فلأن الملف **غير موقّع**.
 
 ### النافذة: اختصاراتك والتجربة
@@ -80,35 +90,59 @@
 
 ### تعديل الملف باليد، والإعدادات
 
-الاختصارات والإعدادات ملفان نصّيان في `%APPDATA%\qallap`، وتُفتح الإعدادات من القائمة «تعديل الإعدادات». سطر لكل اختصار:
+الاختصارات والإعدادات ملفان نصّيان في <code dir="ltr">%APPDATA%\qallap</code>، وتُفتح الإعدادات من القائمة «تعديل الإعدادات». سطر لكل اختصار:
 
 ```
 سلام = السلام عليكم ورحمة الله وبركاته
 d, date = {date}
 ```
 
-`{date}` تاريخ اليوم و`{time}` الساعة. واقتراحات جاهزة في [`suggestions/common.txt`](suggestions/common.txt).
+&rlm;`{date}` تاريخ اليوم و`{time}` الساعة. واقتراحات جاهزة في [`suggestions/common.txt`](suggestions/common.txt).
 
 <p align="center"><img src="docs/media/shortcut.gif" alt="رسم توضيحي: كتابة =سلام ثم مسافة فيكتب قلّاب العبارة كاملة" width="640"></p>
 
 ### على أوبونتو (مرحلة أولى للتجربة)
 
-إضافة لسطح مكتب GNOME 50 على أوبونتو 26.04 (Wayland). فيها الآن: تحويل آخر كلمة بضغط Shift مرتين، وإرجاعها، وتحويل النص المحدد بـ Ctrl مع Shift مرتين، والإيقاف المؤقت من الأيقونة أو بـ Ctrl + Shift + F12. أما الاختصارات وسجل اللصق والنافذة فلم تُضَف بعد.
+إضافة لسطح مكتب GNOME 50 على أوبونتو 26.04 (Wayland). فيها الآن: تحويل آخر كلمة بضغط Shift مرتين، وإرجاعها، وتحويل النص المحدد بـ Ctrl مع Shift مرتين، والإيقاف المؤقت من الأيقونة أو بـ Ctrl&nbsp;+&nbsp;Shift&nbsp;+&nbsp;F12. أما الاختصارات وسجل اللصق والنافذة فلم تُضَف بعد.
 
 1. إن كنت تستعمل `gswitch` فأوقفه أولًا، فلا يعمل الاثنان معًا.
-2. نزّل [`qallap-0.3.1-gnome.zip`](https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/qallap-0.3.1-gnome.zip) ثم ثبّته: `gnome-extensions install --force qallap-0.3.1-gnome.zip`
-3. سجّل الخروج ثم الدخول مرة واحدة.
-4. فعّلها: `gnome-extensions enable qallap@ahmadramaddann.github.io`
+2. نزّل [`qallap-0.3.1-gnome.zip`](https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/qallap-0.3.1-gnome.zip) ثم ثبّته:
 
-تحتاج أن تكون العربية والإنجليزية (الأمريكية أو البريطانية) مضافتين في إعدادات لوحة المفاتيح. ولإزالتها: `gnome-extensions uninstall qallap@ahmadramaddann.github.io`
+   <div dir="ltr">
+
+   ```
+   gnome-extensions install --force qallap-0.3.1-gnome.zip
+   ```
+
+   </div>
+3. سجّل الخروج ثم الدخول مرة واحدة.
+4. فعّلها:
+
+   <div dir="ltr">
+
+   ```
+   gnome-extensions enable qallap@ahmadramaddann.github.io
+   ```
+
+   </div>
+
+تحتاج أن تكون العربية والإنجليزية (الأمريكية أو البريطانية) مضافتين في إعدادات لوحة المفاتيح. ولإزالتها:
+
+<div dir="ltr">
+
+```
+gnome-extensions uninstall qallap@ahmadramaddann.github.io
+```
+
+</div>
 
 - لا تطلب صلاحية المدير، ولا تقرأ جهاز لوحة المفاتيح مباشرة، ولا تعمل على شاشة القفل.
 - عند أي خطأ تتوقف وحدها وتبقى لوحة المفاتيح سليمة، وتبهت الأيقونة.
 - بعض البرامج لا تخبر أن الحقل سري، وكذلك كلمة المرور في الطرفية: **أوقفها مؤقتًا** هناك.
 - إن انتقلت إلى نافذة أو حقل آخر أثناء التحويل ضاعت الكلمة، ولا تُكتب في مكان آخر أبدًا.
 - في الطرفية تبقى الكلمة التي فيها حركات (تشكيل) كما هي، ولا يُحوَّل فيها تحديد.
-- **تحديد النص في Firefox** يكون بالفأرة أو بـ Shift مع الأسهم؛ أما Ctrl + A فلا يخبر Firefox النظامَ به. وإن حددت ثم ضغطت مفتاحًا آخر (كنسخ Ctrl + C) فحدد من جديد.
-- مفتاح الإيقاف Ctrl + Shift + F12 يعمل والمؤشر في مكان كتابة؛ وفي غيره استعمل الأيقونة.
+- **تحديد النص في Firefox** يكون بالفأرة أو بـ Shift مع الأسهم؛ أما Ctrl&nbsp;+&nbsp;A فلا يخبر Firefox النظامَ به. وإن حددت ثم ضغطت مفتاحًا آخر (كنسخ Ctrl&nbsp;+&nbsp;C) فحدد من جديد.
+- مفتاح الإيقاف Ctrl&nbsp;+&nbsp;Shift&nbsp;+&nbsp;F12 يعمل والمؤشر في مكان كتابة؛ وفي غيره استعمل الأيقونة.
 - لا تعمل في برامج X11 القديمة. ويتأخر الإصلاح في LibreOffice نحو نصف ثانية.
 - الإضافة جزء من GNOME نفسه، فلا يمكن تخصيصها بقاعدة جدار حماية؛ وبدلًا من ذلك يفشل بناؤها إن استعملت الشبكة أو شغّلت برنامجًا آخر.
 
@@ -121,7 +155,17 @@ d, date = {date}
 - **لا يعمل في حقول كلمات المرور** التي يعرّف ويندوز بها.
 - مفتوح المصدر برخصة MIT، صغير ليقرأه من شاء ويتحقق.
 
-للتحقق بنفسك: `llvm-readobj --coff-imports qallap.exe` ولن تجد `ws2_32` ولا `winhttp` ولا `wininet`.
+للتحقق بنفسك اكتب:
+
+<div dir="ltr">
+
+```
+llvm-readobj --coff-imports qallap.exe
+```
+
+</div>
+
+ولن تجد في الناتج `ws2_32` ولا `winhttp` ولا `wininet`.
 
 ### حدود ينبغي أن تعرفها
 
