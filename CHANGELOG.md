@@ -11,6 +11,9 @@ All notable changes to Qallab are listed here.
 - **Windows:** the installer has a box, ticked on a first install, that starts
   Qallap with Windows. The window has an "About" tab, which the menu's item now
   opens.
+- **Ubuntu:** shortcuts: `=name` then Space types the text from
+  `~/.config/qallap/shortcuts.txt`, in the format of Windows, and a double Shift
+  at once puts back what was typed.
 
 ## [0.3.1] - pre-release
 

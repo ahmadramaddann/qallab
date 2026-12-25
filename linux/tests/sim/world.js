@@ -10,10 +10,10 @@ const MARKS = /[\u064b-\u0652]/;
 
 // Only the keys the cases use: [plain, with Shift].
 const TEXT = {
-    'us': {17: ['w', 'W'], 20: ['t', 'T'], 24: ['o', 'O'], 25: ['p', 'P'], 30: ['a', 'A'],
+    'us': {13: ['=', '+'], 32: ['d', 'D'], 17: ['w', 'W'], 20: ['t', 'T'], 24: ['o', 'O'], 25: ['p', 'P'], 30: ['a', 'A'],
         33: ['f', 'F'], 35: ['h', 'H'], 38: ['l', 'L'], 47: ['v', 'V'], 49: ['n', 'N'],
         18: ['e', 'E'], 57: [' ', ' ']},
-    'ara': {17: ['ص', '\u064b'], 20: ['ف', 'لإ'], 24: ['خ', '×'], 25: ['ح', '؛'],
+    'ara': {13: ['=', '+'], 32: ['ي', ']'], 17: ['ص', '\u064b'], 20: ['ف', 'لإ'], 24: ['خ', '×'], 25: ['ح', '؛'],
         30: ['ش', '\u0650'], 33: ['ب', ']'], 35: ['ا', 'أ'], 38: ['م', '/'], 47: ['ر', '}'],
         49: ['ى', 'آ'], 18: ['ث', '\u064f'], 57: [' ', ' ']},
 };
@@ -37,8 +37,11 @@ export class Signals {
 }
 
 export class Field {
-    constructor({erase = 'char', reports = true, selections = true, delay = 5, purpose = 0, hints = 0} = {}) {
-        Object.assign(this, {erase, reports, selections, delay, purpose, hints});
+    constructor({erase = 'char', reports = true, selections = true, delay = 5, purpose = 0, hints = 0,
+        app = 'org.example.Editor', hidesSpace = false, hardSpace = false,
+        oneSpace = false} = {}) {
+        Object.assign(this, {erase, reports, selections, delay, purpose, hints, app, hidesSpace,
+            hardSpace, oneSpace});
         this.chars = [];
         this.cursor = 0;
         this.anchor = null; // the other end of a selection
@@ -65,6 +68,9 @@ export class Field {
         return true;
     }
     insert(text) {
+        // As LibreOffice may be set to do.
+        if (this.oneSpace && text === ' ' && this.chars[this.cursor - 1] === ' ')
+            return;
         this.remove();
         const chars = [...text];
         this.chars.splice(this.cursor, 0, ...chars);
@@ -91,6 +97,8 @@ export class Field {
 export class World {
     now = 1000;
     ibus = 2;
+    serial = 0; // the time each event takes when handled one at a time
+    free = 0;
     queue = [];
     seq = 0;
     field = null;
@@ -108,7 +116,12 @@ export class World {
             _hints = 0;
             around = [null, 0, 0];
             vfunc_filter_key_event(event) {
-                world.at(world.ibus, () => this.notify_key_event(event, false));
+                let wait = world.ibus;
+                if (world.serial) {
+                    world.free = Math.max(world.free, world.now) + world.serial;
+                    wait = world.free - world.now;
+                }
+                world.at(wait, () => this.notify_key_event(event, false));
                 return true;
             }
             notify_key_event(event, handled) {
@@ -140,6 +153,9 @@ export class World {
         this.display = new Signals();
         this.selection = new Signals();
         this.display.get_selection = () => this.selection;
+        Object.defineProperty(this.display, 'focus_window', {
+            get: () => this.field && {get_wm_class: () => this.field.app},
+        });
         this.keymap = new Signals();
         this.sources = new Signals();
         this.sources.inputSources = {};
@@ -235,7 +251,16 @@ export class World {
             if (this.field !== field)
                 return;
             // As it is when the report is made.
-            this.im.around = [field.text, field.cursor, field.selections ? field.anchor ?? field.cursor : field.cursor];
+            let {text, cursor} = field;
+            // LibreOffice leaves out the space just typed at the end.
+            if (field.hidesSpace && cursor === field.chars.length && text.endsWith(' ')) {
+                text = text.slice(0, -1);
+                cursor--;
+            }
+            // Firefox keeps a space at the end of a rich-text box as U+00A0.
+            if (field.hardSpace)
+                text = text.replace(/ $/, '\u00a0');
+            this.im.around = [text, cursor, field.selections ? field.anchor ?? cursor : cursor];
             this.im.emit('surrounding-text-set');
         });
     }

@@ -7,6 +7,7 @@
 use std::cell::RefCell;
 
 use door::Door;
+use qallap_core::shortcuts::LocalTime;
 
 mod door;
 mod keymap;
@@ -90,6 +91,31 @@ pub extern "C" fn qallap_selection(ticket: u32, ms: f64) {
     let bytes = TEXT.take();
     let text = String::from_utf8_lossy(&bytes);
     with(|door| door.selection(ticket, &text, ms));
+}
+
+/// Answers job `ticket` with the shortcuts file written at [`qallap_text`], or,
+/// with `found` 0, says there is none.
+#[unsafe(no_mangle)]
+pub extern "C" fn qallap_lookup(
+    ticket: u32,
+    found: u32,
+    year: u32,
+    month: u32,
+    day: u32,
+    hour: u32,
+    minute: u32,
+    ms: f64,
+) {
+    let bytes = TEXT.take();
+    let file = (found != 0).then(|| String::from_utf8_lossy(&bytes));
+    let time = LocalTime {
+        year: year as u16,
+        month: month as u8,
+        day: day as u8,
+        hour: hour as u8,
+        minute: minute as u8,
+    };
+    with(|door| door.lookup(ticket, file.as_deref(), time, ms));
 }
 
 #[unsafe(no_mangle)]

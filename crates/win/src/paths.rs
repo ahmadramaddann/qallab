@@ -23,18 +23,7 @@ pub fn asks_to_start_with_windows(args: impl IntoIterator<Item = String>) -> boo
     args.into_iter().skip(1).any(|arg| arg == STARTUP_ARGUMENT)
 }
 
-pub const SHORTCUTS_EXAMPLE: &str = "\
-# Qallap shortcuts — اختصارات قلّاب
-# One per line:   name, alias = text
-# Type =name then Space.   اكتب ‎=الاسم ثم مسافة
-# {date} is today's date and {time} is the time.
-#
-سلام = السلام عليكم ورحمة الله وبركاته
-جزاك = جزاك الله خيرًا
-بسم = بسم الله الرحمن الرحيم
-d, date = {date}
-t, time = {time}
-";
+pub use qallap_core::shortcuts::EXAMPLE as SHORTCUTS_EXAMPLE;
 
 /// The file 0.1.0 wrote, in which every example was switched off.
 const SHORTCUTS_EXAMPLE_0_1: &str = "\

@@ -1,5 +1,19 @@
 //! The shortcuts file: `name, alias = text`, one per line.
 
+/// What a new shortcuts file holds.
+pub const EXAMPLE: &str = "\
+# Qallap shortcuts — اختصارات قلّاب
+# One per line:   name, alias = text
+# Type =name then Space.   اكتب ‎=الاسم ثم مسافة
+# {date} is today's date and {time} is the time.
+#
+سلام = السلام عليكم ورحمة الله وبركاته
+جزاك = جزاك الله خيرًا
+بسم = بسم الله الرحمن الرحيم
+d, date = {date}
+t, time = {time}
+";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Shortcut {
     pub names: Vec<String>,
