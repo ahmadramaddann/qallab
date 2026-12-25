@@ -37,7 +37,7 @@
 
 كتبتَ «مرحبا» ولوحة المفاتيح على الإنجليزية فظهرت `lvpfh`؟ اضغط **Shift مرتين**، فيقلبها قلّاب ويبدّل اللغة. لا مسح ولا إعادة كتابة.
 
-### <img src="docs/media/icons/usage.svg" alt="" width="26" height="26">&nbsp;الاستعمال
+### <picture><img src="docs/media/icons/usage.svg" alt="" width="26" height="26"></picture>&nbsp;الاستعمال
 
 | تفعل | فيحدث |
 |---|---|
@@ -56,19 +56,19 @@
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/selection-night.gif"><img src="docs/media/selection.gif" alt="رسم توضيحي: تحديد نص كُتب بلوحة خاطئة ثم Ctrl مع Shift مرتين فيصير «السلام عليكم»" width="640"></picture></p>
 
-### <img src="docs/media/icons/paste.svg" alt="" width="26" height="26">&nbsp;لصق ما نسخته سابقًا
+### <picture><img src="docs/media/icons/paste.svg" alt="" width="26" height="26"></picture>&nbsp;لصق ما نسخته سابقًا
 
 أبقِ Ctrl وAlt مضغوطين واضغط V مرة بعد مرة حتى تصل إلى ما تريد، ثم ارفع يدك. يُحفظ آخر 20 نصًا **في الذاكرة فقط** ويزول بإغلاق البرنامج، ولا يُحفظ ما وسمه مدير كلمات المرور بأنه سري ولا ما نُسخ في حقل كلمة مرور. يُمسح السجل من قائمة الأيقونة «مسح سجل اللصق»، ويُعطَّل بالإعداد:<br>`paste-history-size = 0`<br>برنامج Word وExcel يستعملان Ctrl&nbsp;+&nbsp;Alt&nbsp;+&nbsp;V للّصق الخاص: غيّر المفتاح بالإعداد:<br>`paste-cycle`
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/paste-night.gif"><img src="docs/media/paste.gif" alt="رسم توضيحي: Ctrl وAlt مع V مرة بعد مرة يلصق المنسوخات من الأحدث إلى الأقدم" width="640"></picture></p>
 
-### <img src="docs/media/icons/install.svg" alt="" width="26" height="26">&nbsp;التثبيت على ويندوز
+### <picture><img src="docs/media/icons/install.svg" alt="" width="26" height="26"></picture>&nbsp;التثبيت على ويندوز
 
 1. نزّل [`qallap-0.3.1-setup.exe`](https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/qallap-0.3.1-setup.exe) (أو [النسخة المحمولة](https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/qallap-0.3.1-portable.zip)).
 2. تأكد من الملف بمقارنة بصمته مع [`SHA256SUMS`](https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/SHA256SUMS): في PowerShell اكتب:<br>`Get-FileHash qallap-0.3.1-setup.exe`
 3. شغّله. إن حذّرك ويندوز فلأن الملف **غير موقّع**.
 
-### <img src="docs/media/icons/window.svg" alt="" width="26" height="26">&nbsp;النافذة: اختصاراتك والتجربة
+### <picture><img src="docs/media/icons/window.svg" alt="" width="26" height="26"></picture>&nbsp;النافذة: اختصاراتك والتجربة
 
 انقر أيقونة قلّاب (الدائرة قرب الساعة) بالزر الأيسر:
 
@@ -79,7 +79,7 @@
 
 تظهر النافذة وحدها عند أول تشغيل. والنقر الأيمن على الأيقونة يفتح القائمة. وتُظهر الأيقونة **ق** حين تكتب بالعربية و**Q** حين تكتب بالإنجليزية.
 
-### <img src="docs/media/icons/settings.svg" alt="" width="26" height="26">&nbsp;تعديل الملف باليد، والإعدادات
+### <picture><img src="docs/media/icons/settings.svg" alt="" width="26" height="26"></picture>&nbsp;تعديل الملف باليد، والإعدادات
 
 الاختصارات والإعدادات ملفان نصّيان في <code dir="ltr">%APPDATA%\qallap</code>، وتُفتح الإعدادات من القائمة «تعديل الإعدادات». سطر لكل اختصار:
 
@@ -92,7 +92,7 @@ d, date = {date}
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/shortcut-night.gif"><img src="docs/media/shortcut.gif" alt="رسم توضيحي: كتابة =سلام ثم مسافة فيكتب قلّاب العبارة كاملة" width="640"></picture></p>
 
-### <img src="docs/media/icons/terminal.svg" alt="" width="26" height="26">&nbsp;على أوبونتو (مرحلة أولى للتجربة)
+### <picture><img src="docs/media/icons/terminal.svg" alt="" width="26" height="26"></picture>&nbsp;على أوبونتو (مرحلة أولى للتجربة)
 
 إضافة لسطح مكتب GNOME 50 على أوبونتو 26.04 (Wayland). فيها الآن: تحويل آخر كلمة بضغط Shift مرتين، وإرجاعها، وتحويل النص المحدد بـ Ctrl مع Shift مرتين، والإيقاف المؤقت من الأيقونة أو بـ Ctrl&nbsp;+&nbsp;Shift&nbsp;+&nbsp;F12. أما الاختصارات وسجل اللصق والنافذة فلم تُضَف بعد.
 
@@ -121,7 +121,7 @@ gnome-extensions uninstall qallap@ahmadramaddann.github.io
 - لا تعمل في برامج X11 القديمة. ويتأخر الإصلاح في LibreOffice نحو نصف ثانية.
 - الإضافة جزء من GNOME نفسه، فلا يمكن تخصيصها بقاعدة جدار حماية؛ وبدلًا من ذلك يفشل بناؤها إن استعملت الشبكة أو شغّلت برنامجًا آخر.
 
-### <img src="docs/media/icons/trust.svg" alt="" width="26" height="26">&nbsp;الأمانة أولًا
+### <picture><img src="docs/media/icons/trust.svg" alt="" width="26" height="26"></picture>&nbsp;الأمانة أولًا
 
 البرنامج يرى كل ما تكتب، فهو **أمانة**:
 
@@ -142,7 +142,7 @@ llvm-readobj --coff-imports qallap.exe
 
 ولن تجد في الناتج `ws2_32` ولا `winhttp` ولا `wininet`.
 
-### <img src="docs/media/icons/limits.svg" alt="" width="26" height="26">&nbsp;حدود ينبغي أن تعرفها
+### <picture><img src="docs/media/icons/limits.svg" alt="" width="26" height="26"></picture>&nbsp;حدود ينبغي أن تعرفها
 
 - بعض البرامج لا تخبر أن الحقل سري، وكذلك كلمة المرور في نافذة الأوامر: **أوقف البرنامج مؤقتًا** هناك.
 - لا يعمل داخل النوافذ المفتوحة بصلاحية المدير.
@@ -180,7 +180,7 @@ Typed `lvpfh` when you meant مرحبا? Tap **Shift twice**. Qallap rewrites th
 
 "Double Shift" is two taps of the **same** Shift key within 400 ms with nothing in between.
 
-### <img src="docs/media/icons/paste.svg" alt="" width="26" height="26">&nbsp;Paste recent copies
+### <picture><img src="docs/media/icons/paste.svg" alt="" width="26" height="26"></picture>&nbsp;Paste recent copies
 
 Keep Ctrl and Alt held and press V until you reach the one you want, then let go. The last
 20 pieces of text are kept **in memory only** and are gone when Qallap closes. Copies that a
@@ -188,7 +188,7 @@ password manager marks as secret, and copies made in a password field, are not k
 the history from the tray menu, or turn it off with `paste-history-size = 0`. Word and Excel
 use Ctrl + Alt + V for Paste Special: change the key with `paste-cycle`.
 
-### <img src="docs/media/icons/install.svg" alt="" width="26" height="26">&nbsp;Install on Windows
+### <picture><img src="docs/media/icons/install.svg" alt="" width="26" height="26"></picture>&nbsp;Install on Windows
 
 1. Download [`qallap-0.3.1-setup.exe`](https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/qallap-0.3.1-setup.exe) (or the
    [portable zip](https://github.com/ahmadramaddann/qallap/releases/download/v0.3.1/qallap-0.3.1-portable.zip)).
@@ -196,7 +196,7 @@ use Ctrl + Alt + V for Paste Special: change the key with `paste-cycle`.
    `Get-FileHash qallap-0.3.1-setup.exe`.
 3. Run it. Windows warns because the file is **unsigned**.
 
-### <img src="docs/media/icons/window.svg" alt="" width="26" height="26">&nbsp;The window: your shortcuts and a box to try
+### <picture><img src="docs/media/icons/window.svg" alt="" width="26" height="26"></picture>&nbsp;The window: your shortcuts and a box to try
 
 Left click the Qallap icon (the circle near the clock):
 
@@ -211,14 +211,14 @@ Left click the Qallap icon (the circle near the clock):
 The window opens by itself on the first start. Right click the icon for the menu. The icon
 shows **ق** while you type Arabic and **Q** while you type English.
 
-### <img src="docs/media/icons/settings.svg" alt="" width="26" height="26">&nbsp;Editing the files by hand
+### <picture><img src="docs/media/icons/settings.svg" alt="" width="26" height="26"></picture>&nbsp;Editing the files by hand
 
 Shortcuts and settings are plain text files in `%APPDATA%\qallap`; the settings open from
 "Edit settings" in the menu. Saved changes apply by themselves. One shortcut per line,
 `name, alias = text`; `{date}` and `{time}` are filled in. Names work in either layout.
 Ideas: [`suggestions/common.txt`](suggestions/common.txt).
 
-### <img src="docs/media/icons/terminal.svg" alt="" width="26" height="26">&nbsp;On Ubuntu (a first stage, to try)
+### <picture><img src="docs/media/icons/terminal.svg" alt="" width="26" height="26"></picture>&nbsp;On Ubuntu (a first stage, to try)
 
 An extension for GNOME 50 on Ubuntu 26.04 (Wayland). It fixes the last word with a double
 Shift, puts it back, converts the selection with Ctrl + double Shift, and pauses from its
@@ -250,7 +250,7 @@ Arabic and English (US or UK) must both be in your keyboard settings. To remove 
 - An extension is part of GNOME itself, so no firewall rule can be made for it alone.
   Instead, its build fails if it uses the network or starts another program.
 
-### <img src="docs/media/icons/trust.svg" alt="" width="26" height="26">&nbsp;Trust
+### <picture><img src="docs/media/icons/trust.svg" alt="" width="26" height="26"></picture>&nbsp;Trust
 
 - **No network.** No networking library is imported (checked on every build), and the
   installer adds a firewall rule that blocks the program. Check it yourself with
@@ -259,7 +259,7 @@ Arabic and English (US or UK) must both be in your keyboard settings. To remove 
 - **Password fields** that Windows reports are left alone.
 - **Small and open** (MIT), so it can be read and built by anyone.
 
-### <img src="docs/media/icons/limits.svg" alt="" width="26" height="26">&nbsp;Limits
+### <picture><img src="docs/media/icons/limits.svg" alt="" width="26" height="26"></picture>&nbsp;Limits
 
 - Some programs do not say a field is secret, and terminal password prompts cannot be
   detected: pause Qallap there.
@@ -288,7 +288,7 @@ Arabic and English (US or UK) must both be in your keyboard settings. To remove 
   break would leave the cell. Web spreadsheets such as Google Sheets cannot be told apart
   from other pages: do not convert a multi-line selection there.
 
-### <img src="docs/media/icons/terminal.svg" alt="" width="26" height="26">&nbsp;Build it yourself
+### <picture><img src="docs/media/icons/terminal.svg" alt="" width="26" height="26"></picture>&nbsp;Build it yourself
 
 ```sh
 cargo build --release      # on Windows 10 or 11, with Rust stable
@@ -298,12 +298,12 @@ linux/build.sh             # the GNOME extension; needs the wasm32-unknown-unkno
 See [CONTRIBUTING.md](CONTRIBUTING.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and
 [SECURITY.md](SECURITY.md).
 
-## <img src="docs/media/icons/thanks.svg" alt="" width="26" height="26">&nbsp;Contributing and brand
+## <picture><img src="docs/media/icons/thanks.svg" alt="" width="26" height="26"></picture>&nbsp;Contributing and brand
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md). The icon, colours and type are fixed in
 [docs/brand](docs/brand/README.md).
 
-## <img src="docs/media/icons/thanks.svg" alt="" width="26" height="26">&nbsp;Credits
+## <picture><img src="docs/media/icons/thanks.svg" alt="" width="26" height="26"></picture>&nbsp;Credits
 
 MIT licence. Logic translated from [gswitch](https://github.com/arumata/gswitch),
 © 2025 arumata.
