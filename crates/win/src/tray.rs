@@ -30,12 +30,12 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreateIconIndirect, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu,
-    DispatchMessageW, GetCursorPos, GetMessageW, HICON, ICONINFO, MB_ICONINFORMATION, MB_OK,
-    MB_RIGHT, MB_RTLREADING, MF_CHECKED, MF_SEPARATOR, MF_STRING, MSG, MessageBoxW, PostMessageW,
-    PostQuitMessage, RegisterClassW, RegisterWindowMessageW, SW_SHOWNORMAL, SetForegroundWindow,
-    SetTimer, TPM_LAYOUTRTL, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu,
-    TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_CLIPBOARDUPDATE, WM_CLOSE,
-    WM_CONTEXTMENU, WM_NULL, WM_POWERBROADCAST, WM_TIMER, WM_WTSSESSION_CHANGE, WNDCLASSW,
+    DispatchMessageW, GetCursorPos, GetMessageW, HICON, ICONINFO, MF_CHECKED, MF_SEPARATOR,
+    MF_STRING, MSG, PostMessageW, PostQuitMessage, RegisterClassW, RegisterWindowMessageW,
+    SW_SHOWNORMAL, SetForegroundWindow, SetTimer, TPM_LAYOUTRTL, TPM_NONOTIFY, TPM_RETURNCMD,
+    TPM_RIGHTBUTTON, TrackPopupMenu, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP,
+    WM_CLIPBOARDUPDATE, WM_CLOSE, WM_CONTEXTMENU, WM_NULL, WM_POWERBROADCAST, WM_TIMER,
+    WM_WTSSESSION_CHANGE, WNDCLASSW,
 };
 use windows::core::{HSTRING, PCWSTR, w};
 
@@ -302,7 +302,7 @@ fn has_run_value(name: PCWSTR) -> bool {
     .is_ok()
 }
 
-fn set_start_with_windows(on: bool) {
+pub fn set_start_with_windows(on: bool) {
     // SAFETY: the data pointer and its size in bytes describe `value`.
     unsafe {
         if !on {
@@ -410,21 +410,7 @@ fn show_menu(window: HWND) {
         Item::HowTo => window::show(Some(Tab::HowTo), lang),
         Item::EditSettings => edit(paths::SETTINGS_FILE),
         Item::StartWithWindows => set_start_with_windows(!starts_with_windows()),
-        Item::About => {
-            let mut style = MB_OK | MB_ICONINFORMATION;
-            if lang == Lang::Arabic {
-                style |= MB_RTLREADING | MB_RIGHT;
-            }
-            // SAFETY: the strings outlive the call.
-            unsafe {
-                MessageBoxW(
-                    Some(window),
-                    &HSTRING::from(strings::about(lang)),
-                    w!("Qallap"),
-                    style,
-                );
-            }
-        }
+        Item::About => window::show(Some(Tab::About), lang),
         Item::Exit => quit(),
     }
 }

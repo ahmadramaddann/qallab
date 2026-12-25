@@ -13,9 +13,9 @@ const wasm = `${target}/wasm32-unknown-unknown/release/qallap_wasm.wasm`;
 // hook.js and extension.js as they are, but for what they import from GNOME.
 const staging = GLib.dir_make_tmp('qallap-sim-XXXXXX');
 const read = path => new TextDecoder().decode(GLib.file_get_contents(path)[1]);
-for (const name of ['core.js', 'hook.js', 'extension.js']) {
+for (const name of ['core.js', 'hook.js', 'extension.js', 'shortcuts.js']) {
     let source = read(`${root}/linux/extension/${name}`);
-    if (name !== 'core.js') {
+    if (name === 'hook.js' || name === 'extension.js') {
         source = source.replace(
             /^import (.+?) from '(?:gi:\/\/|resource:\/\/\/)[^']+';$/gm,
             (_, what) => {
@@ -69,9 +69,18 @@ const {Hook} = await import(`file://${staging}/hook.js`);
 const {default: Qallap} = await import(`file://${staging}/extension.js`);
 
 let hook = null;
+/** The shortcuts file the hook is given, and how often it asked. */
+let shortcuts = {text: null, asked: 0};
+function lookUp() {
+    shortcuts.asked++;
+    return {text: shortcuts.text, time: {year: 2026, month: 12, day: 25, hour: 9, minute: 5}};
+}
+const NAME = [13, 32, 57]; // =d and Space
 function start(field = new Field()) {
     newWorld();
+    shortcuts = {text: null, asked: 0};
     hook = new Hook(new Core(wasm, 'us', 'ara'), {
+        lookUp,
         onPaused() {},
         onError() {
             throw new Error('the hook stopped');
@@ -370,6 +379,143 @@ const cases = {
         equal(field.text, 'lvpfh');
     },
 
+    async shortcut() {
+        const field = start();
+        await typed(field, NAME);
+        await world.run();
+        equal(field.text, '25/12/2026 ');
+    },
+    async shortcut_blind() {
+        const field = start(new Field({reports: false}));
+        await typed(field, NAME);
+        await world.run();
+        equal(field.text, '25/12/2026 ');
+    },
+    async shortcut_slow_report() {
+        const field = start(new Field({delay: 100}));
+        await typed(field, NAME);
+        await world.run();
+        equal(field.text, '25/12/2026 ');
+    },
+    async shortcut_then_typing() {
+        const field = start();
+        await world.run(50);
+        for (const code of [...NAME, 30]) {
+            world.key(code, true);
+            world.key(code, false);
+        }
+        await world.run();
+        equal(field.text, '25/12/2026 a');
+    },
+    async shortcut_arabic_layout() {
+        const field = start();
+        world.language('ara');
+        await typed(field, NAME);
+        await world.run();
+        equal(field.text, '25/12/2026 ');
+    },
+    async shortcut_undo() {
+        const field = start();
+        await typed(field, NAME);
+        await world.run();
+        equal(field.text, '25/12/2026 ', 'before the undo');
+        await fixed(field);
+        equal(field.text, '=d ');
+    },
+    async shortcut_in_a_password() {
+        const field = start(new Field({purpose: 8}));
+        await typed(field, NAME);
+        await world.run();
+        equal(field.text, '=d ');
+        equal(shortcuts.asked, 0, 'files read');
+    },
+    async shortcut_unreadable() {
+        const field = start();
+        shortcuts.text = '';
+        await typed(field, NAME);
+        await world.run();
+        equal(field.text, '=d ');
+        equal(shortcuts.asked, 1, 'files read');
+        await typed(field, [30]);
+        equal(field.text, '=d a');
+    },
+    async shortcut_space_unreported() {
+        const field = start(new Field({app: 'libreoffice-writer', hidesSpace: true}));
+        await typed(field, [30, 57, ...NAME]);
+        await world.run();
+        equal(field.text, 'a 25/12/2026 ');
+        await fixed(field);
+        equal(field.text, 'a =d ', 'undone');
+    },
+    // Elsewhere a missing space may mean the program kept the key for itself.
+    async shortcut_space_missing_elsewhere() {
+        const field = start(new Field({hidesSpace: true}));
+        await typed(field, [30, 57, ...NAME]);
+        await world.run();
+        equal(field.text, 'a =d ');
+    },
+    async shortcut_long_undo() {
+        const field = start();
+        shortcuts.text = `d = ${'x'.repeat(400)}`;
+        await typed(field, NAME);
+        await world.run(2000);
+        equal(field.text.length, 401, 'the expansion');
+        world.serial = 1;
+        await fixed(field);
+        await world.run(3000);
+        equal(field.text, '=d ');
+    },
+    async shortcut_long_undo_then_click() {
+        const field = start();
+        shortcuts.text = `d = ${'x'.repeat(400)}`;
+        const before = 'a'.repeat(30);
+        await typed(field, [...Array(30).fill(30), 57, ...NAME]);
+        await world.run(2000);
+        world.serial = 1;
+        await world.gesture();
+        await world.run(60);
+        world.click(31);
+        await world.run(3000);
+        const kept = [...field.text].filter(c => c === 'a').length;
+        if (kept < before.length - 20)
+            throw new Error(`only ${kept} of the letters before the click are left`);
+    },
+    async shortcut_hard_space() {
+        const field = start(new Field({hardSpace: true}));
+        await typed(field, [30, 57, ...NAME]);
+        await world.run();
+        equal(field.text, 'a 25/12/2026 ');
+        await fixed(field);
+        equal(field.text, 'a =d ', 'undone');
+    },
+    // LibreOffice can keep the second of two spaces for itself.
+    async second_space_kept_by_libreoffice() {
+        const field = start(new Field({app: 'libreoffice-writer', oneSpace: true}));
+        await typed(field, [30, 57, ...WORD, 57, 57]);
+        await fixed(field);
+        equal(field.text, 'a lvpfh ');
+    },
+    async shortcut_files() {
+        const {readFile} = await import(`file://${staging}/shortcuts.js`);
+        const at = name => `${staging}/${name}`;
+        equal(readFile(at('missing')), null, 'missing');
+        GLib.file_set_contents(at('good'), 'a = b');
+        equal(readFile(at('good')), 'a = b', 'a file');
+        GLib.file_set_contents(at('empty'), '');
+        equal(readFile(at('empty')), '', 'an empty file');
+        GLib.file_set_contents(at('binary'), new Uint8Array([0x61, 0xff]));
+        equal(readFile(at('binary')), '', 'not UTF-8');
+        GLib.file_set_contents(at('huge'), 'a'.repeat(1048577));
+        equal(readFile(at('huge')), '', 'over 1 MB');
+        GLib.mkdir_with_parents(at('folder'), 0o700);
+        equal(readFile(at('folder')), '', 'a folder');
+        GLib.spawn_sync(null, ['mkfifo', at('pipe')], null, GLib.SpawnFlags.SEARCH_PATH, null);
+        equal(readFile(at('pipe')), '', 'a pipe');
+        for (const name of ['good', 'empty', 'binary', 'huge', 'pipe'])
+            GLib.unlink(at(name));
+        GLib.rmdir(at('folder'));
+    },
+
     // LIN-5
     async pause_survives_off_and_on() {
         newWorld();
@@ -428,7 +574,7 @@ for (const name of wanted) {
         print(`FAIL  ${name}: ${error.message}`);
     }
 }
-for (const name of ['core.js', 'hook.js', 'extension.js', 'icon-stub.js'])
+for (const name of ['core.js', 'hook.js', 'extension.js', 'shortcuts.js', 'icon-stub.js'])
     GLib.unlink(`${staging}/${name}`);
 GLib.rmdir(staging);
 print(`${wanted.length - failed} of ${wanted.length} passed`);

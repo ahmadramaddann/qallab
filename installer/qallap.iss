@@ -1,4 +1,4 @@
-; Built by .github/workflows/release.yml:  ISCC /DVersion=x.y.z installer\qallap.iss
+﻿; Built by .github/workflows/release.yml:  ISCC /DVersion=x.y.z installer\qallap.iss
 ; It never touches %APPDATA%\qallap, where the user's files are.
 #ifndef Version
   #define Version "0.0.0"
@@ -34,6 +34,16 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "arabic"; MessagesFile: "compiler:Languages\Arabic.isl"
 #endif
 
+[CustomMessages]
+english.StartWithWindows=Start Qallap with Windows
+#if FileExists(CompilerPath + "Languages\Arabic.isl")
+arabic.StartWithWindows=تشغيل قلّاب مع ويندوز
+#endif
+
+[Tasks]
+; Ticked on a first install. An upgrade leaves what the person chose.
+Name: "startup"; Description: "{cm:StartWithWindows}"; Flags: checkedonce
+
 [InstallDelete]
 ; What 0.1.0 left under the old name. Its "Start with Windows" value stays for
 ; the program to move to the new name.
@@ -58,6 +68,7 @@ Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=
 ; Block all outbound traffic from the program, whatever it might try.
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Qallap block"""; Flags: runhidden
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""Qallap block"" dir=out action=block program=""{app}\qallap.exe"" enable=yes"; Flags: runhidden
+Filename: "{app}\qallap.exe"; Parameters: "--start-with-windows"; Flags: runhidden runasoriginaluser; Tasks: startup
 Filename: "{app}\qallap.exe"; Description: "{cm:LaunchProgram,Qallap}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 
 [UninstallRun]

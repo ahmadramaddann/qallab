@@ -114,6 +114,60 @@ def undo_trials(p):
     equal(p.state()["source"], "us")
 
 
+def today():
+    """What `=d` and Space give with no shortcuts file."""
+    return time.strftime("%d/%m/%Y ")
+
+
+@test
+def shortcut(p):
+    def trial():
+        p.type("=d ")
+    trials(p, 40, trial, today())
+
+
+@test
+def shortcut_undo(p):
+    def trial():
+        p.type("=d ")
+        time.sleep(0.6)
+        p.double_shift()
+    trials(p, 40, trial, "=d ")
+
+
+@test
+def shortcut_own(p):
+    """The user's own file, read at the moment it is needed."""
+    folder = pathlib.Path(p.s.root, "config", "qallap")
+    folder.mkdir(exist_ok=True)
+    file = folder / "shortcuts.txt"
+    file.write_text("\ufeffme = أنا\r\n", encoding="utf-8")
+    try:
+        def trial():
+            p.type("=me ")
+        trials(p, 10, trial, "أنا ")
+    finally:
+        file.unlink()
+
+
+@test
+def shortcut_undo_long(p):
+    """Hundreds of Backspaces: the old text must come after the last of them."""
+    folder = pathlib.Path(p.s.root, "config", "qallap")
+    folder.mkdir(exist_ok=True)
+    file = folder / "shortcuts.txt"
+    file.write_text("big = " + "x" * 400 + "\n", encoding="utf-8")
+    try:
+        def trial():
+            p.type("=big ")
+            time.sleep(1)
+            p.double_shift()
+            time.sleep(3)
+        trials(p, 10, trial, "=big ")
+    finally:
+        file.unlink()
+
+
 @test
 def undo_second_line(p):
     """Firefox then reports the line above, both before and after erasing."""

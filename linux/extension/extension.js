@@ -5,6 +5,7 @@ import {getInputSourceManager} from 'resource:///org/gnome/shell/ui/status/keybo
 import {Core} from './core.js';
 import {Hook} from './hook.js';
 import {Icon} from './icon.js';
+import {lookUp} from './shortcuts.js';
 
 export default class Qallap extends Extension {
     newCore(a, b) {
@@ -83,6 +84,7 @@ export default class Qallap extends Extension {
         }
         try {
             const hook = new Hook(this.newCore(latin, 'ara'), {
+                lookUp,
                 onPaused: paused => {
                     this._paused = paused;
                     this._showState();

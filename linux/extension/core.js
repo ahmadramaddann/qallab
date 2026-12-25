@@ -53,12 +53,25 @@ export class Core {
 
     /** The text selected when job `ticket` asked for it, or nothing. */
     selection(ticket, text, ms) {
+        this._give(text);
+        this._wasm.qallap_selection(ticket, ms);
+        return this._job();
+    }
+
+    /** The shortcuts file, or null if there is none, asked for by job `ticket`. */
+    lookup(ticket, text, {year, month, day, hour, minute}, ms) {
+        this._give(text ?? '');
+        this._wasm.qallap_lookup(ticket, text === null ? 0 : 1,
+            year, month, day, hour, minute, ms);
+        return this._job();
+    }
+
+    /** Hands text to the next call that reads it. */
+    _give(text) {
         const bytes = this._encoder.encode(text);
         const at = this._wasm.qallap_text(bytes.length);
         // A new view each time: the memory moves when it grows.
         new Uint8Array(this._wasm.memory.buffer, at, bytes.length).set(bytes);
-        this._wasm.qallap_selection(ticket, ms);
-        return this._job();
     }
 
     releaseAll() {
@@ -107,6 +120,8 @@ export class Core {
             return {kind: 'commit', text: text(12, word(2))};
         case 5:
             return {kind: 'select', ticket};
+        case 6:
+            return {kind: 'lookup', ticket};
         default:
             throw new Error('unknown job');
         }

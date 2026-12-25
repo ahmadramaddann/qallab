@@ -44,6 +44,9 @@ Then by hand on the real desktop, with `gswitch` stopped and made-up text. Type
 | Select, keep Ctrl held, double Shift: converted at once (Firefox: select with the mouse or Shift + arrows) | |
 | Super+Space and Alt+Tab, then a fix: works, no stuck key | |
 | Lock and unlock, sleep and wake: works, no stuck key; a pause is still on | |
+| `=سلام` then Space, and `=d`, with no shortcuts file: Text Editor, Firefox, Writer, a terminal | |
+| Double Shift at once after a shortcut: what was typed comes back (same four) | |
+| A `gswitch` shortcuts file copied to `~/.config/qallap/shortcuts.txt` works at once | |
 | The icon shows ق / Q and dims when paused; its menu reads well in Arabic | |
 | Holding a key, and typing fast for a minute: nothing lost or doubled | |
 
@@ -143,6 +146,8 @@ Copy three lines first. Keep Ctrl+Alt held between presses.
 | Restart Explorer: the icon returns | | |
 | Edit settings, save: applies without restart; a bad line shows in the tooltip | | |
 | Start with Windows: starts after sign-in | | |
+| First install: the box "Start Qallap with Windows" is ticked, and it starts after sign-in; unticked, it does not. An upgrade changes nothing | | |
+| "About" in the menu opens the window's About tab, in both languages | | |
 | Install: firewall rule `Qallap block` exists. Uninstall: it is gone, your files stay | | |
 
 ### How to use: tabs, pictures and Sticky Keys

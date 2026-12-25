@@ -1,8 +1,9 @@
 mod common;
 
-use common::{AR, Desk, US, layouts};
+use common::{AR, Desk, US, layouts, now};
 use qallap_core::engine::{Action, Engine, Field, LayoutId, Options, Replacement};
 use qallap_core::gesture::Trigger;
+use qallap_core::shortcuts::parse_shortcuts;
 
 const ENTER: u16 = 0x1C;
 const TAB: u16 = 0x0F;
@@ -302,4 +303,47 @@ fn a_fix_names_the_text_it_replaces() {
         }
     }
     assert_eq!(was, ["lvpfh", "مرحبا"]);
+}
+
+/// Types `=d`, Space and a double Shift, and gives back the replacements.
+fn expand_and_undo() -> [Replacement; 2] {
+    let mut engine = Engine::new(Options::default(), Some(layouts()));
+    engine.set_layout(US);
+    let mut time_ms = 0;
+    let mut made = Vec::new();
+    for scan in [0x0D, 0x20, 0x39, 0x2A, 0x2A] {
+        for down in [true, false] {
+            time_ms += 10;
+            let key = qallap_core::keys::KeyInput {
+                scan,
+                down,
+                time_ms,
+                ..Default::default()
+            };
+            let action = match engine.key(key) {
+                Some(Action::Lookup(query)) => {
+                    let list = parse_shortcuts("d = {date}");
+                    engine.expand(query, &list, now())
+                }
+                other => other,
+            };
+            if let Some(Action::Replace(replacement)) = action {
+                made.push(replacement);
+            }
+        }
+    }
+    made.try_into().expect("an expansion and its undo")
+}
+
+#[test]
+fn an_expansion_says_what_it_replaces() {
+    let [expansion, _] = expand_and_undo();
+    assert_eq!((expansion.was.as_str(), expansion.erase), ("=d ", 3));
+}
+
+#[test]
+fn an_undo_says_what_it_replaces() {
+    let [expansion, undo] = expand_and_undo();
+    assert_eq!(undo.was, expansion.text);
+    assert_eq!(undo.text, "=d ");
 }

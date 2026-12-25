@@ -53,12 +53,21 @@ const PRIMARY_READ = 150; // for the program to hand over its selection
 const LAYOUT = 100; // for GNOME to change layout
 const KEYS_SHOWN = 300; // for held keys to appear before text typed for one
 
+// Backspaces sent before waiting for IBus to take them: what a click or a
+// change of window in the middle of a long text can send astray.
+const PIECE = 20;
+// As core gives a long replacement more time: session.rs.
+const SHORT_CHARS = 100;
+const MS_PER_CHAR = 3;
+
 // Long texts are reported in part, so only this much is compared.
 const COMPARED = 200;
 // A report of this many bytes may have been cut to fit, at 4000.
 const CUT = 3000;
 
 const now = () => GLib.get_monotonic_time() / 1000;
+// Firefox keeps the last space of a rich-text box as a no-break space.
+const plain = text => text.replaceAll('\u00a0', ' ');
 
 export class Hook {
     /** Whether this GNOME has everything used below. */
@@ -72,15 +81,20 @@ export class Hook {
             has(Clutter.get_default_backend().get_default_seat(), 'create_virtual_device');
     }
 
-    /** onPaused(paused) and onError() are called at most once per event. */
-    constructor(core, {onPaused, onError}) {
+    /**
+     * onPaused(paused) and onError() are called at most once per event.
+     * lookUp() gives the shortcuts file and the local time.
+     */
+    constructor(core, {onPaused, onError, lookUp}) {
         this._core = core;
+        this._lookUp = lookUp;
         this._onPaused = onPaused;
         this._onError = onError;
         this._on = false;
         this._held = []; // events core holds, oldest first
         this._after = []; // events that must wait for a replay to end
         this._owed = null; // the text still to be typed for an erased word
+        this._moved = false; // a click or touch since erasing began
         this._layoutChange = null; // a change of layout GNOME has not finished
         this._down = new Set(); // modifiers we saw pressed
         this._pending = 0; // events IBus has not answered
@@ -337,6 +351,7 @@ export class Hook {
 
     /** A click or touch: the cursor may be anywhere now. */
     _reset() {
+        this._moved = true;
         this._fresh = false;
         // A word being erased still gets its new text.
         if (!this._owed)
@@ -379,7 +394,11 @@ export class Hook {
             this._onPaused(job.paused);
         else if (job.kind === 'replace')
             this._replace(job).catch(error => this._fail(error));
-        else if (job.kind === 'select')
+        else if (job.kind === 'lookup') {
+            // Answered at once: nothing is erased before the answer.
+            const {text, time} = this._lookUp();
+            this._run(this._core.lookup(job.ticket, text, time, now()));
+        } else if (job.kind === 'select')
             this._select(job).catch(error => this._fail(error));
         else if (job.kind === 'replay') {
             // Core may have given a fix up; its text goes before these keys.
@@ -594,15 +613,18 @@ export class Hook {
             // has followed it, the very same report as before it will do.
             stale = () => this._typed?.text === job.was && this._report() === this._typed.report;
             const shown = () => !this._selecting() && (stale() ||
-                this._before()?.slice(-word.length).join('') === job.was);
+                this._before()?.slice(-word.length).join('') === plain(job.was) ||
+                this._spaceUnshown(job.was));
             // One limit for both waits, so that time is left for erasing.
             const wait = Math.max(1, start + WORD_SHOWN - now());
             if (word.length > 0 && !await this._until(shown, wait, live))
                 return abandon('refused');
-            const text = this._before();
+            let text = this._before();
             if (text === null || this._chord() || this._backspace)
                 return abandon('refused');
             stale = stale();
+            if (!stale && this._spaceUnshown(job.was))
+                text = [...text, ' '];
             left = stale ? this._typed.left
                 : text.slice(0, text.length - job.erase).slice(-COMPARED).join('');
             if (!stale && MARK.test(job.was))
@@ -610,18 +632,33 @@ export class Hook {
         }
 
         this._owed = {text: job.text, layout: job.layout, left, kept, reports: this._reports};
-        this._own = job.erase * 2;
-        for (let i = 0; i < job.erase; i++) {
-            const time = GLib.get_monotonic_time();
-            this._keyboard.notify_key(time, BACKSPACE, Clutter.KeyState.PRESSED);
-            this._keyboard.notify_key(time, BACKSPACE, Clutter.KeyState.RELEASED);
-        }
+        this._own = 0;
+        this._moved = false;
+        const length = job.erase + [...job.text].length;
+        const extra = length > SHORT_CHARS ? MS_PER_CHAR * length : 0;
         // The word is being erased, so from here the new text is always typed:
         // when the program reports the word gone or, if it is slow, just
         // before core would let the held keys through.
-        const late = () => now() - start > (this._held.length > 0 ? WORD_GONE_HOLDING : WORD_GONE);
+        const late = () =>
+            now() - start > (this._held.length > 0 ? WORD_GONE_HOLDING : WORD_GONE) + extra;
         const sent = () => this._own === 0 && this._pending === 0;
-        await this._until(() => sent() || late(), WORD_GONE, live);
+        // In pieces, so that the new text never overtakes many Backspaces, and
+        // a click or another window meets only a few.
+        for (let rest = job.erase; rest > 0;) {
+            const piece = Math.min(rest, PIECE);
+            rest -= piece;
+            this._own += piece * 2;
+            for (let i = 0; i < piece; i++) {
+                const time = GLib.get_monotonic_time();
+                this._keyboard.notify_key(time, BACKSPACE, Clutter.KeyState.PRESSED);
+                this._keyboard.notify_key(time, BACKSPACE, Clutter.KeyState.RELEASED);
+            }
+            await this._until(() => sent() || late(), WORD_GONE + extra, live);
+            if (!live() || this._owed === null || this._moved || late())
+                break;
+        }
+        if (!live())
+            return;
         // A report that was already out of date must be a new one to count.
         const reports = this._reports;
         const short = () => this._owed !== null && this._lost(this._owed) !== '';
@@ -631,7 +668,7 @@ export class Hook {
         if (left === null)
             await this._until(late, NO_REPORT, live);
         else
-            await this._until(() => gone() || late(), WORD_GONE, live);
+            await this._until(() => gone() || late(), WORD_GONE + extra, live);
         if (!live())
             return;
 
@@ -688,7 +725,20 @@ export class Hook {
     /** The characters before the cursor, or null if the program does not say. */
     _before() {
         const [text, cursor] = Main.inputMethod.getSurroundingText();
-        return text === null ? null : [...text].slice(0, cursor);
+        return text === null ? null : [...plain(text)].slice(0, cursor);
+    }
+
+    /**
+     * Whether all of `was` is there but its last space, which LibreOffice
+     * leaves out of its report. Elsewhere a missing space may mean the program
+     * kept that key, and erasing would take a letter too many.
+     */
+    _spaceUnshown(was) {
+        const shown = was.slice(0, -1);
+        // Only one space may be missing: with two, one may really be gone.
+        return was.endsWith(' ') && shown !== '' && !shown.endsWith(' ') &&
+            /^libreoffice/i.test(global.display.focus_window?.get_wm_class() ?? '') &&
+            this._before()?.slice(-[...shown].length).join('') === plain(shown);
     }
 
     /** All that the program last said, to compare with later. */
