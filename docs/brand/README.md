@@ -42,6 +42,13 @@ White on teal is about 3:1, enough for large marks and not for small text.
 IBM Plex Sans Arabic (OFL) for the logo, pages and posts. Inside the program, the system
 font (Segoe UI) stays. The logo files hold outlines, so no font needs installing.
 
+## Page icons and animations
+
+- Heading icons live in `docs/media/icons/`: a white line drawing (stroke 1.8 on a 24 grid)
+  on a rounded square with the gradient. One file serves light and dark pages.
+- Every animation in `docs/media/` has a day file and a `-night` file (dark ground
+  `#161B22`), shown with `<picture>` so the page follows the reader's theme.
+
 ## Rules
 
 - Keep a clear space of a quarter of the icon's width around it.
