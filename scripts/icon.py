@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Builds crates/win/assets/qallap.ico from the SVG drawings beside it.
 
-The drawing joins ق and Q in one face: the ring of Q runs into ق, whose two
-dots are the eyes. Small sizes have their own, simpler drawings.
+The drawing is a Q ring holding the head of ق, under its two dots, crossed by a
+wavy arrow with a head at each end. Sizes of 32 pixels and less have their own,
+heavier drawing.
 
 Needs Pillow and librsvg (Debian: python3-pil, gir1.2-rsvg-2.0). Run from
 anywhere:

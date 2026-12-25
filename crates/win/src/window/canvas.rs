@@ -8,9 +8,9 @@ use windows::Win32::Graphics::Gdi::{
     BeginPaint, BitBlt, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, COLOR_BTNFACE,
     CreateCompatibleBitmap, CreateCompatibleDC, CreateFontW, CreatePen, CreateSolidBrush,
     DC_LAYOUT, DEFAULT_CHARSET, DT_CENTER, DT_NOPREFIX, DT_RTLREADING, DT_SINGLELINE, DT_VCENTER,
-    DeleteDC, DeleteObject, DrawTextW, Ellipse, EndPaint, FW_NORMAL, FillRect, GetSysColorBrush,
-    HDC, InvalidateRect, OUT_DEFAULT_PRECIS, PAINTSTRUCT, PS_SOLID, RoundRect, SRCCOPY,
-    SelectObject, SetBkMode, SetLayout, SetTextColor, TRANSPARENT,
+    DeleteDC, DeleteObject, DrawTextW, EndPaint, FW_NORMAL, FillRect, GetSysColorBrush, HDC,
+    InvalidateRect, OUT_DEFAULT_PRECIS, PAINTSTRUCT, PS_SOLID, RoundRect, SRCCOPY, SelectObject,
+    SetBkMode, SetLayout, SetPixelV, SetTextColor, TRANSPARENT,
 };
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -21,16 +21,16 @@ use windows::core::{PCWSTR, w};
 
 use super::scale;
 use crate::help::scene::Frame;
+use crate::layouts::{badge_colour, circle_alpha};
 use crate::strings::Lang;
 
 pub const CLASS: PCWSTR = w!("QallapCanvas");
 
-// 0x00BBGGRR, the tray icon's teal and grey among them.
+// 0x00BBGGRR.
 const WHITE: COLORREF = COLORREF(0x00FF_FFFF);
 const INK: COLORREF = COLORREF(0x0022_2222);
 const EDGE: COLORREF = COLORREF(0x00B0_B0B0);
 const TEAL: COLORREF = COLORREF(0x006E_760F);
-const GREY: COLORREF = COLORREF(0x0080_8080);
 const MARKED: COLORREF = COLORREF(0x00D7_7800);
 
 /// One moving picture, or before and after side by side.
@@ -209,12 +209,20 @@ impl Pencil {
         self.text(&frame.text, at, ink, 22);
     }
 
+    /// The tray icon, as large as the picture needs it.
     fn badge(&self, frame: &Frame, at: RECT) {
-        let colour = if frame.paused { GREY } else { TEAL };
-        self.with(colour, colour, |dc| {
-            // SAFETY: the device context is ours.
-            let _ = unsafe { Ellipse(dc, at.left, at.top, at.right, at.bottom) };
-        });
+        let size = at.right - at.left;
+        for y in 0..size {
+            for x in 0..size {
+                if circle_alpha(x, y, size) < 128 {
+                    continue;
+                }
+                let [_, red, green, blue] = badge_colour(x, y, size, frame.paused).to_be_bytes();
+                let colour = COLORREF(u32::from_le_bytes([red, green, blue, 0]));
+                // SAFETY: the device context is ours.
+                let _ = unsafe { SetPixelV(self.dc, at.left + x, at.top + y, colour) };
+            }
+        }
         self.text(&frame.letter.to_string(), at, WHITE, 20);
     }
 

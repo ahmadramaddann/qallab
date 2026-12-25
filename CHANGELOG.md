@@ -2,6 +2,11 @@
 
 All notable changes to Qallab are listed here.
 
+## [Unreleased]
+
+- A new program icon: a Q ring holding the head of ق, crossed by a two-headed
+  arrow, on blue to teal. The tray icon takes the same blue to teal.
+
 ## [0.3.1] - pre-release
 
 - **Windows:** Ctrl with a double Shift converts the selection at the second tap,
