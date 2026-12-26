@@ -66,13 +66,13 @@ Typed `lvpfh` when you meant مرحبا? Tap **Shift twice**. Qallap rewrites th
 
 ## <picture><img src="docs/media/icons/shortcuts.svg" alt="" width="26" height="26"></picture>&nbsp;Your shortcuts
 
-Save a long phrase once, then type `=` and its name and press Space: Qallap types the whole phrase.
+Save a long phrase once, then type `=shortcut` and press Space: Qallap types the whole phrase.
 
 **Start a shortcut with = every time: without it nothing appears.** For example `=d`, then Space. A double Shift at once puts back what you typed.
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/shortcut-en-night.gif"><img src="docs/media/shortcut-en.gif" alt="Illustration: typing =ty then Space, and Qallap types the full sentence" width="640"></picture></p>
 
-- **On Windows:** add, change and delete them in the window, on the **Shortcuts** tab: a table of what you type and what you get. You never type the `=` in the name box. Put `{date}` or `{time}` in a text to get today's date or the time.
+- **On Windows:** add, change and delete them in the window, on the **Shortcuts** tab: a table of what you type and what you get. You never type the `=` in the shortcut box. Put `{date}` or `{time}` in a text to get today's date or the time.
 - **On Ubuntu:** they live in a text file, explained in [Ubuntu in detail](docs/technical.en.md#ubuntu-in-detail).
 
 ## <picture><img src="docs/media/icons/paste.svg" alt="" width="26" height="26"></picture>&nbsp;Paste recent copies
@@ -125,7 +125,7 @@ Then read [all the limits](docs/technical.en.md#all-the-limits).
 
 ## <picture><img src="docs/media/icons/thanks.svg" alt="" width="26" height="26"></picture>&nbsp;Help and other pages
 
-- Found a fault, or have an idea? [Open an issue](https://github.com/ahmadramaddann/qallap/issues). For security faults, see the [security policy](SECURITY.md).
+- Found a fault, or have an idea? [Open an issue](https://github.com/ahmadramaddann/qallap/issues). Or write to qallap.app@gmail.com. For security faults, see the [security policy](SECURITY.md).
 - [Technical page](docs/technical.en.md): settings, checks, Ubuntu in detail, limits, building from source.
 - [Contributing](CONTRIBUTING.md) · [Qallap brand](docs/brand/README.md) · [العربية](README.md)
 - MIT licence. Logic translated from [gswitch](https://github.com/arumata/gswitch), © 2025 arumata.

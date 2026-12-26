@@ -91,7 +91,7 @@ a fix → nothing lost or doubled.
 
 | Check | Win 10 | Win 11 |
 |---|---|---|
-| `=d ` and an Arabic name in Notepad, Word, Outlook, WhatsApp | | |
+| `=d ` and an Arabic shortcut in Notepad, Word, Outlook, WhatsApp | | |
 | Double Shift restores; nothing appears in Win+V history | | |
 | File saved by Notepad (and as UTF-16) still works | | |
 | `=سلام` expands whether لا is typed with its own key or as ل then ا | | |
@@ -138,6 +138,7 @@ Copy three lines first. Keep Ctrl+Alt held between presses.
 | Check | Win 10 | Win 11 |
 |---|---|---|
 | Password fields in Edge, Chrome, a Windows credential dialog: nothing happens | | |
+| The same with the letters shown (the eye button), Facebook and another site, in Vivaldi, Chrome, Edge and Firefox | | |
 | Click elsewhere, then double Shift: nothing changes | | |
 | Lock and unlock, sleep and wake: fixing still works, no stuck keys | | |
 | Alt+Tab to an administrator window and back: no stuck keys | | |
@@ -187,7 +188,7 @@ Copy three lines first. Keep Ctrl+Alt held between presses.
 | In the try box: `lvpfh` + double Shift, `=d `, undo; no stall | | |
 | Both languages at 100% and 150% scaling: nothing cut off; Arabic reads right to left | | |
 | Keyboard only: Tab reaches everything, also out of the try box; Esc closes | | |
-| Select a row, type a new name and text, press Enter: a new row, the old one unchanged | | |
+| Select a row, type a new shortcut and text, press Enter: a new row, the old one unchanged | | |
 | Add, change, delete; a comment in the file survives; a change made in Notepad shows | | |
 | The icon shows ق / Q in Notepad, Word, Edge and Windows Terminal | | |
 | First start shows "How to use" once; left click opens, right click gives the menu | | |

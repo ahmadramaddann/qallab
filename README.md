@@ -68,13 +68,13 @@
 
 ## <picture><img src="docs/media/icons/shortcuts.svg" alt="" width="26" height="26"></picture>&nbsp;اختصاراتك
 
-احفظ عباراتك الطويلة مرة واحدة، ثم اكتب `=` واسم الاختصار واضغط مسافة، فيكتب قلّاب العبارة كاملة.
+احفظ عباراتك الطويلة مرة واحدة، ثم اكتب `=الاختصار` واضغط مسافة، فيكتب قلّاب العبارة كاملة.
 
 **ابدأ الاختصار دائمًا بعلامة =، فدونها لا يظهر شيء.** مثلًا `=سلام` ثم مسافة. ولإرجاع ما كتبت اضغط Shift مرتين فورًا.
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/shortcut-night.gif"><img src="docs/media/shortcut.gif" alt="رسم توضيحي: كتابة =سلام ثم مسافة فيكتب قلّاب العبارة كاملة" width="640"></picture></p>
 
-- **على ويندوز:** أضف اختصاراتك وعدّلها واحذفها من النافذة، في تبويب **اختصاراتي**، وهو جدول «تكتب ← فيظهر». لا تكتب علامة `=` في خانة الاسم. وإن وضعت في النص `{date}` أو `{time}` كُتب مكانها تاريخ اليوم أو الساعة.
+- **على ويندوز:** أضف اختصاراتك وعدّلها واحذفها من النافذة، في تبويب **اختصاراتي**، وهو جدول «تكتب ← فيظهر». لا تكتب علامة `=` في خانة الاختصار. وإن وضعت في النص `{date}` أو `{time}` كُتب مكانها تاريخ اليوم أو الساعة.
 - **على أوبونتو:** تُضاف في ملف نصي، وشرحه في [أوبونتو بالتفصيل](docs/technical.md#أوبونتو-بالتفصيل).
 
 ## <picture><img src="docs/media/icons/paste.svg" alt="" width="26" height="26"></picture>&nbsp;لصق ما نسخته سابقًا
@@ -127,7 +127,7 @@
 
 ## <picture><img src="docs/media/icons/thanks.svg" alt="" width="26" height="26"></picture>&nbsp;المساعدة وصفحات أخرى
 
-- وجدت خللًا أو عندك اقتراح؟ [افتح بلاغًا](https://github.com/ahmadramaddann/qallap/issues). وللثغرات الأمنية انظر [سياسة الأمان](SECURITY.md).
+- وجدت خللًا أو عندك اقتراح؟ [افتح بلاغًا](https://github.com/ahmadramaddann/qallap/issues). أو راسل qallap.app@gmail.com. وللثغرات الأمنية انظر [سياسة الأمان](SECURITY.md).
 - [الصفحة التقنية](docs/technical.md): الإعدادات، والتحقق، وأوبونتو بالتفصيل، والحدود، والبناء من المصدر.
 - [المساهمة](CONTRIBUTING.md) · [هوية قلّاب](docs/brand/README.md) · [English](README.en.md)
 - رخصة MIT. والمنطق مترجم من [gswitch](https://github.com/arumata/gswitch)، © 2025 arumata.

@@ -211,7 +211,7 @@ fn the_published_suggestions_all_parse() {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../suggestions/common.txt");
     let list = parse_shortcuts(&std::fs::read_to_string(path).expect("suggestions/common.txt"));
     let names: Vec<&str> = list.iter().map(|s| s.names[0].as_str()).collect();
-    assert_eq!(names, ["سلام", "جزاك", "بسم", "d", "t"]);
+    assert_eq!(names, ["سلام", "جزاك", "بسم", "d", "t", "@g", "@h"]);
 }
 
 /// لا in a name can be typed with its own key, or as ل then ا.
@@ -225,4 +225,38 @@ fn an_arabic_name_matches_however_lam_alef_was_typed() {
             assert_eq!(d.text, "x ", "{keys} {layout:?}");
         }
     }
+}
+
+#[test]
+fn an_at_name_completes_an_address_in_either_layout() {
+    for layout in [US, AR] {
+        let mut d = desk("@g = @gmail.com\n");
+        d.set_layout(layout);
+        d.type_keys("ali=@g ");
+        assert!(d.text.ends_with("@gmail.com "), "{}", d.text);
+        assert!(!d.text.contains('='), "{}", d.text);
+    }
+}
+
+#[test]
+fn an_attached_at_name_restores_only_what_it_replaced() {
+    let mut d = desk("@g = @gmail.com\n");
+    d.type_keys("ali=@g ");
+    assert_eq!(d.text, "ali@gmail.com ");
+    d.double_shift();
+    assert_eq!(d.text, "ali=@g ");
+}
+
+#[test]
+fn an_at_name_also_works_on_its_own() {
+    let mut d = desk("@h = @hotmail.com\n");
+    d.type_keys("=@h ");
+    assert_eq!(d.text, "@hotmail.com ");
+}
+
+#[test]
+fn other_names_stay_a_word_of_their_own() {
+    let mut d = desk("eml = x@y.z\n");
+    d.type_keys("ali=eml ");
+    assert_eq!(d.text, "ali=eml ");
 }

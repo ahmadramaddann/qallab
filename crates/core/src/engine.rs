@@ -79,9 +79,9 @@ impl fmt::Debug for Replacement {
 /// A request to look a shortcut up, to be answered with [`Engine::expand`].
 #[derive(Clone, PartialEq, Eq)]
 pub struct Query {
-    /// The name, as the keys pressed after `=`.
-    name: Vec<Stroke>,
-    /// Characters on screen: `=`, the name and the space.
+    /// The keys of the word, without the space that ended it.
+    keys: Vec<Stroke>,
+    /// Characters on screen: the word and the space.
     erase: usize,
     /// The word as typed, to put back if asked.
     word: String,
@@ -446,12 +446,24 @@ impl Engine {
             return None;
         }
         let layouts = self.layouts.as_ref()?;
-        let named = |name: &String| {
-            [&layouts.a.1, &layouts.b.1]
-                .iter()
-                .any(|table| spells(&query.name, name, table))
+        let tables = [&layouts.a.1, &layouts.b.1];
+        let find = |keys: &[Stroke], attached: bool| {
+            list.iter().find(|s| {
+                s.names.iter().any(|name| {
+                    (!attached || name.starts_with('@'))
+                        && tables.iter().any(|table| spells(keys, name, table))
+                })
+            })
         };
-        let shortcut = list.iter().find(|s| s.names.iter().any(named))?;
+        // `=name` as a word of its own, or an `@` ending stuck to what is
+        // before it, as in an address: `someone=@g`.
+        let (start, shortcut) = (0..query.keys.len()).rev().find_map(|at| {
+            let name = &query.keys[at + 1..];
+            (is_equals(query.keys[at]) && !name.is_empty())
+                .then(|| find(name, at > 0))
+                .flatten()
+                .map(|shortcut| (at, shortcut))
+        })?;
         let mut text = fill(&shortcut.text, now);
         if text.chars().count() > MAX_EXPANSION_CHARS {
             return None;
@@ -459,9 +471,12 @@ impl Engine {
         text.push(' ');
 
         // The word on screen is gone; a stale one would erase the wrong amount.
-        let typed = std::mem::take(&mut self.word);
+        let mut typed = std::mem::take(&mut self.word);
         // Not `assert_eq!`, which would print typed text when it fails.
         debug_assert!(typed.typed() == query.word);
+        // What is before the `=` stays on screen.
+        let before = typed.split_to(start);
+        let typed_chars = query.erase - before;
         let was = typed.typed();
         self.restore = self.erasable(&text).then(|| Restore {
             erase: text.chars().count(),
@@ -469,7 +484,7 @@ impl Engine {
             word: typed,
         });
         Some(Action::Replace(Replacement {
-            erase: query.erase,
+            erase: typed_chars,
             text,
             was,
             layout: None,
@@ -806,14 +821,24 @@ impl Engine {
         })
     }
 
-    /// The question to ask if the word, now being ended by a space, is `=name`.
+    /// The question to ask if the word, now being ended by a space, has `=name`
+    /// in it.
     fn shortcut_query(&self) -> Option<Query> {
         let strokes = self.word.strokes();
-        let (first, name) = strokes.split_first()?;
-        let equals = first.scan == scan::EQUALS && !first.shift && !first.altgr;
-        let ended = name.last().is_none_or(|last| last.scan == scan::SPACE);
-        (equals && !ended).then(|| Query {
-            name: name.to_vec(),
+        let ended = strokes.last().is_none_or(|last| last.scan == scan::SPACE);
+        // In the middle of a word only `=@` can be a shortcut.
+        let layouts = self.layouts.as_ref()?;
+        let is_at = |key: Stroke| {
+            [&layouts.a.1, &layouts.b.1]
+                .iter()
+                .any(|table| matches!(table.get(key), KeyOut::Text(text) if text == "@"))
+        };
+        let named = strokes
+            .windows(2)
+            .enumerate()
+            .any(|(at, pair)| is_equals(pair[0]) && (at == 0 || is_at(pair[1])));
+        (named && !ended).then(|| Query {
+            keys: strokes,
             erase: 0,
             word: String::new(),
             generation: self.generation,
@@ -954,6 +979,10 @@ impl Engine {
         self.selection_asked = false;
         self.generation += 1;
     }
+}
+
+fn is_equals(key: Stroke) -> bool {
+    key.scan == scan::EQUALS && !key.shift && !key.altgr
 }
 
 /// Whether these keys type `name` in this layout, ignoring Shift. Every way of

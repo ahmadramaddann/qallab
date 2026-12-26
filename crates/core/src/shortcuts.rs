@@ -3,8 +3,8 @@
 /// What a new shortcuts file holds.
 pub const EXAMPLE: &str = "\
 # Qallap shortcuts — اختصارات قلّاب
-# One per line:   name, alias = text
-# Type =name then Space.   اكتب ‎=الاسم ثم مسافة
+# One per line:   shortcut, alias = text
+# Type =shortcut then Space.   اكتب ‎=الاختصار ثم مسافة
 # {date} is today's date and {time} is the time.
 #
 سلام = السلام عليكم ورحمة الله وبركاته

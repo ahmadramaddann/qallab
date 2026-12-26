@@ -98,7 +98,7 @@ impl LateCopy {
 }
 
 #[cfg(windows)]
-pub use sys::{Snapshot, listen, read_copied, read_text, restore, snapshot};
+pub use sys::{Snapshot, listen, read_copied, read_text, restore, set_text, snapshot};
 
 #[cfg(windows)]
 mod sys {
@@ -345,13 +345,11 @@ mod sys {
         put(format, &0u32.to_le_bytes());
     }
 
-    #[cfg(test)]
     pub fn set_text(text: &str) {
         set_text_in_block(text, 0);
     }
 
     /// Text in a block of at least `size` bytes.
-    #[cfg(test)]
     pub fn set_text_in_block(text: &str, size: usize) {
         let Some(_open) = Open::new() else { return };
         // SAFETY: the clipboard is open.

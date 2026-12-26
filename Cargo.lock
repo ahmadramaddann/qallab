@@ -13,7 +13,7 @@ dependencies = [
 
 [[package]]
 name = "qallap"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "qallap-core",
  "windows",
@@ -21,11 +21,11 @@ dependencies = [
 
 [[package]]
 name = "qallap-core"
-version = "0.5.0"
+version = "0.6.0"
 
 [[package]]
 name = "qallap-wasm"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "qallap-core",
 ]

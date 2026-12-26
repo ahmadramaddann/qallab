@@ -44,10 +44,11 @@ mod sys {
     use std::cell::RefCell;
 
     use qallap_core::engine::Field;
-    use qallap_core::field::field_for;
+    use qallap_core::field::{field_for, names_a_password};
     use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
     use windows::Win32::UI::Accessibility::{
-        CUIAutomation8, IUIAutomation, IUIAutomation2, UIA_E_TIMEOUT,
+        CUIAutomation8, IUIAutomation, IUIAutomation2, IUIAutomationElement,
+        UIA_ComboBoxControlTypeId, UIA_E_TIMEOUT, UIA_EditControlTypeId,
     };
     use windows::Win32::UI::WindowsAndMessaging::{GWL_STYLE, GetWindowLongW};
     use windows::core::{HRESULT, Interface};
@@ -57,6 +58,56 @@ mod sys {
 
     thread_local! {
         static AUTOMATION: RefCell<Option<IUIAutomation>> = const { RefCell::new(None) };
+        static PASSWORDS: RefCell<Vec<IUIAutomationElement>> = const { RefCell::new(Vec::new()) };
+    }
+
+    /// Password boxes met lately that are remembered.
+    const REMEMBERED: usize = 16;
+
+    /// Whether `element` holds a password although it may not say so now: the
+    /// eye button that shows the letters turns it into an ordinary box. Asks
+    /// for its label and identifier, never for what is in it.
+    ///
+    /// # Safety
+    /// COM must be initialised on this thread.
+    unsafe fn holds_password(
+        automation: &IUIAutomation,
+        element: &IUIAutomationElement,
+        says_so: bool,
+    ) -> bool {
+        PASSWORDS.with_borrow_mut(|seen| {
+            // SAFETY: COM calls on valid objects.
+            let known = seen.iter().any(|old| unsafe {
+                automation
+                    .CompareElements(old, element)
+                    .is_ok_and(|same| same.as_bool())
+            });
+            if says_so && !known {
+                if seen.len() == REMEMBERED {
+                    seen.remove(0);
+                }
+                seen.push(element.clone());
+            }
+            if says_so || known {
+                return true;
+            }
+            // Only one-line boxes: a document is named after its title.
+            // SAFETY: COM calls on a valid element.
+            unsafe {
+                element.CurrentControlType().is_ok_and(|kind| {
+                    kind == UIA_EditControlTypeId || kind == UIA_ComboBoxControlTypeId
+                }) && names_a_password(
+                    &element
+                        .CurrentName()
+                        .map(|text| text.display().to_string())
+                        .unwrap_or_default(),
+                    &element
+                        .CurrentAutomationId()
+                        .map(|text| text.display().to_string())
+                        .unwrap_or_default(),
+                )
+            }
+        })
     }
 
     /// Windows accessibility, for this thread. COM must be initialised. A
@@ -103,6 +154,10 @@ mod sys {
                             Ok(answer) => Password::Is(answer.as_bool()),
                             Err(error) => timed_out(&error),
                         };
+                        let says_so = password == Password::Is(true);
+                        if holds_password(&automation, &element, says_so) {
+                            password = Password::Is(true);
+                        }
                         if let Ok(class) = element.CurrentClassName() {
                             element_class = class.display().to_string();
                         }
