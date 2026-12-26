@@ -23,10 +23,10 @@ Turn the paste history off with `paste-history-size = 0`. Word and Excel use Ctr
 
 ## <picture><img src="media/icons/trust.svg" alt="" width="26" height="26"></picture>&nbsp;Check the file and the network
 
-Compare your download with [`SHA256SUMS`](https://github.com/ahmadramaddann/qallap/releases/download/v0.5.0/SHA256SUMS). In PowerShell:
+Compare your download with [`SHA256SUMS`](https://github.com/ahmadramaddann/qallap/releases/download/v0.6.0/SHA256SUMS). In PowerShell:
 
 ```
-Get-FileHash qallap-0.5.0-setup.exe
+Get-FileHash qallap-0.6.0-setup.exe
 ```
 
 No networking library is imported (checked on every build), and the installer adds a firewall rule that blocks the program. Check it yourself with `llvm-readobj --coff-imports qallap.exe`: no `ws2_32`, `winhttp` or `wininet`.
