@@ -15,10 +15,10 @@
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/demo-en-night.gif"><img src="docs/media/demo-en.gif" alt="Illustration: lvpfh becomes مرحبا after Shift twice" width="640"></picture>
 
-<a href="https://github.com/ahmadramaddann/qallap/releases/download/v0.5.0/qallap-0.5.0-setup.exe"><img src="docs/media/download-windows-en.svg" alt="Download for Windows (beta)" width="250"></a>
-<a href="https://github.com/ahmadramaddann/qallap/releases/download/v0.5.0/qallap-0.5.0-gnome.zip"><img src="docs/media/download-ubuntu-en.svg" alt="Download for Ubuntu (beta)" width="250"></a>
+<a href="https://github.com/ahmadramaddann/qallap/releases/download/v0.6.0/qallap-0.6.0-setup.exe"><img src="docs/media/download-windows-en.svg" alt="Download for Windows (beta)" width="250"></a>
+<a href="https://github.com/ahmadramaddann/qallap/releases/download/v0.6.0/qallap-0.6.0-gnome.zip"><img src="docs/media/download-ubuntu-en.svg" alt="Download for Ubuntu (beta)" width="250"></a>
 <br>
-<a href="https://github.com/ahmadramaddann/qallap/releases/download/v0.5.0/qallap-0.5.0-portable.zip"><img src="docs/media/download-portable-en.svg" alt="Portable zip for Windows (beta)" width="200"></a>
+<a href="https://github.com/ahmadramaddann/qallap/releases/download/v0.6.0/qallap-0.6.0-portable.zip"><img src="docs/media/download-portable-en.svg" alt="Portable zip for Windows (beta)" width="200"></a>
 
 <p>Windows 10 · 11 &nbsp;|&nbsp; Ubuntu 26.04, GNOME 50 (first stage)</p>
 
@@ -31,7 +31,7 @@
 
 ### On Windows
 
-1. Download [`qallap-0.5.0-setup.exe`](https://github.com/ahmadramaddann/qallap/releases/download/v0.5.0/qallap-0.5.0-setup.exe) (or the [portable zip](https://github.com/ahmadramaddann/qallap/releases/download/v0.5.0/qallap-0.5.0-portable.zip)).
+1. Download [`qallap-0.6.0-setup.exe`](https://github.com/ahmadramaddann/qallap/releases/download/v0.6.0/qallap-0.6.0-setup.exe) (or the [portable zip](https://github.com/ahmadramaddann/qallap/releases/download/v0.6.0/qallap-0.6.0-portable.zip)).
 2. Run it. Windows warns because the file is **unsigned**.
 3. The Qallap window opens by itself on the first start.
 
@@ -42,7 +42,7 @@ To check the file before you run it, see [Check the file](docs/technical.en.md#c
 It fixes the last word and the selection, and has shortcuts. Paste history and the window are not in it yet.
 
 1. If you use `gswitch`, stop it first: the two cannot work together.
-2. Download [`qallap-0.5.0-gnome.zip`](https://github.com/ahmadramaddann/qallap/releases/download/v0.5.0/qallap-0.5.0-gnome.zip), then install it:<br>`gnome-extensions install --force qallap-0.5.0-gnome.zip`
+2. Download [`qallap-0.6.0-gnome.zip`](https://github.com/ahmadramaddann/qallap/releases/download/v0.6.0/qallap-0.6.0-gnome.zip), then install it:<br>`gnome-extensions install --force qallap-0.6.0-gnome.zip`
 3. Log out and in once.
 4. Turn it on:<br>`gnome-extensions enable qallap@ahmadramaddann.github.io`
 
