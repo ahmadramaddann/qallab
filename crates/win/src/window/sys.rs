@@ -4,6 +4,8 @@ use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 
 use qallap_core::engine::{Layouts, Options};
+use qallap_core::gesture::{Trigger, selection_keys};
+use qallap_core::settings::parse_settings;
 use qallap_core::shortcuts_doc::{Entry, Refusal, ShortcutsDoc};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
@@ -13,32 +15,36 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::UI::Controls::{
-    EM_REPLACESEL, ICC_LISTVIEW_CLASSES, ICC_TAB_CLASSES, INITCOMMONCONTROLSEX,
-    InitCommonControlsEx, LVCF_TEXT, LVCF_WIDTH, LVCOLUMNW, LVIF_TEXT, LVITEMW, LVM_DELETEALLITEMS,
-    LVM_GETNEXTITEM, LVM_INSERTCOLUMNW, LVM_INSERTITEMW, LVM_SETCOLUMNWIDTH,
-    LVM_SETEXTENDEDLISTVIEWSTYLE, LVM_SETITEMTEXTW, LVN_ITEMCHANGED, LVNI_SELECTED,
-    LVS_EX_FULLROWSELECT, LVS_NOSORTHEADER, LVS_REPORT, LVS_SHOWSELALWAYS, LVS_SINGLESEL, NMHDR,
-    TCIF_TEXT, TCITEMW, TCM_DELETEALLITEMS, TCM_GETCURSEL, TCM_INSERTITEMW, TCM_SETCURSEL,
-    TCN_SELCHANGE,
+    EM_REPLACESEL, HKM_GETHOTKEY, HKM_SETHOTKEY, ICC_HOTKEY_CLASS, ICC_LISTVIEW_CLASSES,
+    ICC_TAB_CLASSES, INITCOMMONCONTROLSEX, InitCommonControlsEx, LVCF_TEXT, LVCF_WIDTH, LVCOLUMNW,
+    LVIF_TEXT, LVITEMW, LVM_DELETEALLITEMS, LVM_GETNEXTITEM, LVM_INSERTCOLUMNW, LVM_INSERTITEMW,
+    LVM_SETCOLUMNWIDTH, LVM_SETEXTENDEDLISTVIEWSTYLE, LVM_SETITEMTEXTW, LVN_ITEMCHANGED,
+    LVNI_SELECTED, LVS_EX_FULLROWSELECT, LVS_NOSORTHEADER, LVS_REPORT, LVS_SHOWSELALWAYS,
+    LVS_SINGLESEL, NMHDR, TCIF_TEXT, TCITEMW, TCM_DELETEALLITEMS, TCM_GETCURSEL, TCM_INSERTITEMW,
+    TCM_SETCURSEL, TCN_SELCHANGE,
 };
 use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow};
-use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, GetFocus, SetFocus};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    EnableWindow, GetFocus, MAPVK_VK_TO_VSC, MAPVK_VSC_TO_VK, MapVirtualKeyW, SetFocus,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, ES_AUTOHSCROLL, ES_AUTOVSCROLL, ES_MULTILINE,
-    ES_WANTRETURN, GetClientRect, GetDlgItem, GetNextDlgTabItem, GetWindowRect,
-    GetWindowTextLengthW, GetWindowTextW, HMENU, IDC_ARROW, IDCANCEL, IDNO, IDOK, IDYES,
-    IsDialogMessageW, IsIconic, KillTimer, LoadCursorW, LoadIconW, MB_DEFBUTTON2, MB_ICONQUESTION,
-    MB_RIGHT, MB_RTLREADING, MB_YESNO, MSG, MessageBoxW, RegisterClassW,
-    SPI_GETCLIENTAREAANIMATION, SW_HIDE, SW_SHOW, SW_SHOWNORMAL, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOZORDER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SendMessageW, SetForegroundWindow, SetTimer,
-    SetWindowPos, SetWindowTextW, ShowWindow, SystemParametersInfoW, WINDOW_EX_STYLE, WINDOW_STYLE,
-    WM_CLOSE, WM_COMMAND, WM_DESTROY, WM_DPICHANGED, WM_NEXTDLGCTL, WM_NOTIFY, WM_SETFONT,
-    WM_SETTINGCHANGE, WM_SIZE, WM_TIMER, WNDCLASSW, WS_BORDER, WS_CHILD, WS_EX_CLIENTEDGE,
-    WS_EX_LAYOUTRTL, WS_OVERLAPPEDWINDOW, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
+    CB_ADDSTRING, CB_GETCURSEL, CB_SETCURSEL, CBN_SELCHANGE, CBS_DROPDOWNLIST, CreateWindowExW,
+    DefWindowProcW, DestroyWindow, ES_AUTOHSCROLL, ES_AUTOVSCROLL, ES_MULTILINE, ES_WANTRETURN,
+    GetClientRect, GetDlgItem, GetNextDlgTabItem, GetWindowRect, GetWindowTextLengthW,
+    GetWindowTextW, HMENU, IDC_ARROW, IDCANCEL, IDNO, IDOK, IDYES, IsDialogMessageW, IsIconic,
+    KillTimer, LoadCursorW, LoadIconW, MB_DEFBUTTON2, MB_ICONQUESTION, MB_RIGHT, MB_RTLREADING,
+    MB_YESNO, MSG, MessageBoxW, RegisterClassW, SPI_GETCLIENTAREAANIMATION, SW_HIDE, SW_SHOW,
+    SW_SHOWNORMAL, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+    SendMessageW, SetForegroundWindow, SetTimer, SetWindowPos, SetWindowTextW, ShowWindow,
+    SystemParametersInfoW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE, WM_COMMAND, WM_DESTROY,
+    WM_DPICHANGED, WM_NEXTDLGCTL, WM_NOTIFY, WM_SETFONT, WM_SETTINGCHANGE, WM_SIZE, WM_TIMER,
+    WNDCLASSW, WS_BORDER, WS_CHILD, WS_EX_CLIENTEDGE, WS_EX_LAYOUTRTL, WS_OVERLAPPEDWINDOW,
+    WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
 };
 use windows::core::{BOOL, HSTRING, PCWSTR, PWSTR, w};
 
 use super::canvas::{self, Picture};
+use super::keys::{self, Choice, Which};
 use super::{Tab, animates, keeps_a_name, rows, scale};
 use crate::help::{self, Feature, scene};
 use crate::sticky::{self, Offer};
@@ -68,6 +74,16 @@ const ID_LANGUAGE: i32 = 116;
 const ID_SUBTABS: i32 = 117;
 const ID_CANVAS: i32 = 118;
 const ID_ABOUT: i32 = 122;
+const ID_WORD_LABEL: i32 = 123;
+const ID_WORD: i32 = 124;
+const ID_WORD_OWN: i32 = 125;
+const ID_WORD_USE: i32 = 126;
+const ID_SEL_LABEL: i32 = 127;
+const ID_SEL: i32 = 128;
+const ID_SEL_OWN: i32 = 129;
+const ID_SEL_USE: i32 = 130;
+const ID_KEYS_NOTE: i32 = 131;
+const ID_KEYS_MESSAGE: i32 = 132;
 const ID_LINES: i32 = 119;
 const ID_STICKY_NOTE: i32 = 120;
 const ID_STICKY: i32 = 121;
@@ -77,6 +93,18 @@ const PICTURE_MS: u32 = 40;
 
 /// What only the third page shows.
 const ABOUT_PAGE: [i32; 1] = [ID_ABOUT];
+const KEYS_PAGE: [i32; 10] = [
+    ID_WORD_LABEL,
+    ID_WORD,
+    ID_WORD_OWN,
+    ID_WORD_USE,
+    ID_SEL_LABEL,
+    ID_SEL,
+    ID_SEL_OWN,
+    ID_SEL_USE,
+    ID_KEYS_NOTE,
+    ID_KEYS_MESSAGE,
+];
 
 /// What only the second page shows, the Sticky Keys pair aside.
 const HELP_PAGE: [i32; 3] = [ID_SUBTABS, ID_CANVAS, ID_LINES];
@@ -98,7 +126,17 @@ const SHORTCUTS_PAGE: [i32; 12] = [
 ];
 
 /// Every control, in the order Tab visits them.
-const CONTROLS: [i32; 22] = [
+const CONTROLS: [i32; 32] = [
+    ID_WORD_LABEL,
+    ID_WORD,
+    ID_WORD_OWN,
+    ID_WORD_USE,
+    ID_SEL_LABEL,
+    ID_SEL,
+    ID_SEL_OWN,
+    ID_SEL_USE,
+    ID_KEYS_NOTE,
+    ID_KEYS_MESSAGE,
     ID_LANGUAGE,
     ID_TABS,
     ID_SUBTABS,
@@ -215,7 +253,8 @@ fn show_page(window: HWND) {
         match tab {
             Tab::Shortcuts => 0,
             Tab::HowTo => 1,
-            Tab::About => 2,
+            Tab::Keys => 2,
+            Tab::About => 3,
         },
         0,
     );
@@ -223,11 +262,13 @@ fn show_page(window: HWND) {
         .into_iter()
         .map(|id| (id, tab == Tab::Shortcuts))
         .chain(HELP_PAGE.map(|id| (id, tab == Tab::HowTo)))
-        .chain(ABOUT_PAGE.map(|id| (id, tab == Tab::About)));
+        .chain(ABOUT_PAGE.map(|id| (id, tab == Tab::About)))
+        .chain(KEYS_PAGE.map(|id| (id, tab == Tab::Keys)));
     for (id, shown) in pages {
         set_shown(window, id, shown);
     }
     show_sticky(window);
+    show_own(window);
     move_picture(window);
 }
 
@@ -240,6 +281,13 @@ fn set_shown(window: HWND, id: i32, shown: bool) {
 
 fn options() -> Options {
     STATE.with_borrow(|state| state.options.clone().unwrap_or_default())
+}
+
+/// Whether a gesture in use presses Shift twice.
+fn double_shift() -> bool {
+    let options = options();
+    let selection = selection_keys(options.trigger, options.selection).0;
+    [options.trigger, selection].contains(&Trigger::DoubleShift)
 }
 
 /// Whether Windows lets things move on screen.
@@ -300,7 +348,7 @@ fn show_sticky(window: HWND) {
     let (tab, feature, turned_off, lang) =
         STATE.with_borrow(|state| (state.tab, state.feature, state.turned_off, state.lang));
     let offer = sticky::read().map_or(Offer::Nothing, |(on, shortcut)| {
-        sticky::offer(on, shortcut, options().trigger, turned_off)
+        sticky::offer(on, shortcut, double_shift(), turned_off)
     });
     let shown = tab == Tab::HowTo && feature == Feature::FixWord && offer != Offer::Nothing;
     let (note, button) = match offer {
@@ -319,12 +367,12 @@ fn press_sticky(window: HWND) {
     let Some((on, shortcut)) = sticky::read() else {
         return;
     };
-    let (on_after, turned_off_after) =
-        match sticky::offer(on, shortcut, options().trigger, turned_off) {
-            Offer::TurnOff => (false, true),
-            Offer::TurnBackOn => (true, false),
-            Offer::Nothing => return show_sticky(window),
-        };
+    let (on_after, turned_off_after) = match sticky::offer(on, shortcut, double_shift(), turned_off)
+    {
+        Offer::TurnOff => (false, true),
+        Offer::TurnBackOn => (true, false),
+        Offer::Nothing => return show_sticky(window),
+    };
     // Noted first: Windows tells every window of the change before it returns,
     // and ours must not hide the button, and lose the focus, in between.
     STATE.with_borrow_mut(|state| state.turned_off = turned_off_after);
@@ -352,6 +400,93 @@ pub fn set_options(options: Options) {
     STATE.with_borrow_mut(|state| state.options = Some(options));
     if let Some(window) = current() {
         fill_how_to(window);
+        fill_keys(window);
+    }
+}
+
+/// The two lists of the Keys page and their boxes.
+fn lists() -> [(Which, i32, i32, i32); 2] {
+    [
+        (Which::Word, ID_WORD, ID_WORD_OWN, ID_WORD_USE),
+        (Which::Selection, ID_SEL, ID_SEL_OWN, ID_SEL_USE),
+    ]
+}
+
+/// Shows the keys in force in the lists and boxes.
+fn fill_keys(window: HWND) {
+    let options = options();
+    let lang = STATE.with_borrow(|state| state.lang);
+    for (which, list, own, _) in lists() {
+        let (at, key) = keys::current(which, &options);
+        send(window, list, CB_SETCURSEL, at, 0);
+        let held = key.map_or(0, |key| {
+            // SAFETY: no pointers.
+            let vk = unsafe { MapVirtualKeyW(u32::from(key.scan), MAPVK_VSC_TO_VK) };
+            let flags = u32::from(key.shift) | u32::from(key.ctrl) << 1 | u32::from(key.alt) << 2;
+            (vk & 0xFF) | flags << 8
+        });
+        send(window, own, HKM_SETHOTKEY, held as usize, 0);
+    }
+    let lines = keys::warnings(&options, lang).join("\r\n");
+    set_text(window, ID_KEYS_NOTE, &lines);
+    show_own(window);
+}
+
+/// Each box and its button show only while its list is at "my own".
+fn show_own(window: HWND) {
+    let tab = STATE.with_borrow(|state| state.tab);
+    for (which, list, own, button) in lists() {
+        let at = send(window, list, CB_GETCURSEL, 0, 0);
+        let chosen = usize::try_from(at)
+            .ok()
+            .and_then(|at| keys::choices(which).get(at).copied());
+        let shown = tab == Tab::Keys && chosen == Some(Choice::Own);
+        set_shown(window, own, shown);
+        set_shown(window, button, shown);
+    }
+}
+
+/// What the combination box holds.
+fn own_keys(window: HWND, id: i32) -> Option<Trigger> {
+    let held = send(window, id, HKM_GETHOTKEY, 0, 0) as u32;
+    // SAFETY: no pointers.
+    let scan = unsafe { MapVirtualKeyW(held & 0xFF, MAPVK_VK_TO_VSC) } as u16;
+    keys::typed((held >> 8) as u8, scan)
+}
+
+/// Saves what a list, or its box, now says. The tray reads the file and hands
+/// the keys to the keyboard hook.
+fn set_keys(window: HWND, which: Which, list: i32, own: i32) {
+    let at = send(window, list, CB_GETCURSEL, 0, 0);
+    let Some(choice) = usize::try_from(at)
+        .ok()
+        .and_then(|at| keys::choices(which).get(at).copied())
+    else {
+        return;
+    };
+    let lang = STATE.with_borrow(|state| state.lang);
+    let Some(path) = paths::data_dir().map(|dir| dir.join(paths::SETTINGS_FILE)) else {
+        return;
+    };
+    let result = match paths::load_text(&path) {
+        None => Err(Text::NotSaved),
+        Some(text) => keys::choose(&text, which, choice, own_keys(window, own)).and_then(|new| {
+            paths::save_shortcuts(&path, &text, &new)
+                .map(|()| new)
+                .map_err(|_| Text::NotSaved)
+        }),
+    };
+    match result {
+        Ok(new) => {
+            set_options(parse_settings(&new).0.options);
+            set_text(window, ID_KEYS_MESSAGE, strings::say(Text::Saved, lang));
+        }
+        Err(why) => {
+            set_text(window, ID_KEYS_MESSAGE, strings::say(why, lang));
+            // The list is left where it is, or the arrow keys could not get
+            // past a refused line. Coming back to the page puts it right.
+            show_own(window);
+        }
     }
 }
 
@@ -467,7 +602,7 @@ fn create(lang: Lang, at: Option<RECT>) -> windows::core::Result<()> {
     unsafe {
         let _ = InitCommonControlsEx(&INITCOMMONCONTROLSEX {
             dwSize: size_of::<INITCOMMONCONTROLSEX>() as u32,
-            dwICC: ICC_LISTVIEW_CLASSES | ICC_TAB_CLASSES,
+            dwICC: ICC_LISTVIEW_CLASSES | ICC_TAB_CLASSES | ICC_HOTKEY_CLASS,
         });
         let class = WNDCLASSW {
             lpfnWndProc: Some(window_proc),
@@ -537,6 +672,7 @@ fn create(lang: Lang, at: Option<RECT>) -> windows::core::Result<()> {
         set_font(window, dpi);
         arrange(window);
         fill_how_to(window);
+        fill_keys(window);
         reload(window);
         show_page(window);
     }
@@ -568,6 +704,30 @@ fn add_controls(window: HWND, lang: Lang) -> windows::core::Result<()> {
         child(window, w!("BUTTON"), id, WS_TABSTOP, flat)?;
     }
     child(window, w!("STATIC"), ID_MESSAGE, plain, flat)?;
+    let drop = WS_TABSTOP | WS_VSCROLL | WINDOW_STYLE(CBS_DROPDOWNLIST as u32);
+    for (label, list, own, button) in [
+        (ID_WORD_LABEL, ID_WORD, ID_WORD_OWN, ID_WORD_USE),
+        (ID_SEL_LABEL, ID_SEL, ID_SEL_OWN, ID_SEL_USE),
+    ] {
+        child(window, w!("STATIC"), label, plain, flat)?;
+        child(window, w!("COMBOBOX"), list, drop, flat)?;
+        child(
+            window,
+            w!("msctls_hotkey32"),
+            own,
+            WS_TABSTOP | WS_BORDER,
+            flat,
+        )?;
+        child(window, w!("BUTTON"), button, WS_TABSTOP, flat)?;
+    }
+    child(window, w!("STATIC"), ID_KEYS_NOTE, plain, flat)?;
+    child(window, w!("STATIC"), ID_KEYS_MESSAGE, plain, flat)?;
+    for (which, list, _, _) in lists() {
+        for choice in keys::choices(which) {
+            let name = util::wide(&keys::label(choice, lang));
+            send(window, list, CB_ADDSTRING, 0, name.as_ptr() as isize);
+        }
+    }
     child(window, w!("STATIC"), ID_TRY_LABEL, plain, flat)?;
     child(
         window,
@@ -588,6 +748,10 @@ fn add_controls(window: HWND, lang: Lang) -> windows::core::Result<()> {
         (ID_ADD, strings::say(Text::Add, lang)),
         (ID_SAVE, strings::say(Text::SaveChange, lang)),
         (ID_DELETE, strings::say(Text::Delete, lang)),
+        (ID_WORD_LABEL, strings::say(Text::KeysWord, lang)),
+        (ID_WORD_USE, strings::say(Text::KeysUse, lang)),
+        (ID_SEL_LABEL, strings::say(Text::KeysSelection, lang)),
+        (ID_SEL_USE, strings::say(Text::KeysUse, lang)),
     ] {
         set_text(window, id, text);
     }
@@ -596,7 +760,12 @@ fn add_controls(window: HWND, lang: Lang) -> windows::core::Result<()> {
         ID_ABOUT,
         &strings::about(lang).replace('\n', "\r\n"),
     );
-    let tabs = [Text::ShortcutsTab, Text::HowToTab, Text::AboutTab];
+    let tabs = [
+        Text::ShortcutsTab,
+        Text::HowToTab,
+        Text::KeysTab,
+        Text::AboutTab,
+    ];
     for (index, text) in tabs.into_iter().enumerate() {
         add_tab(window, ID_TABS, index, strings::say(text, lang));
     }
@@ -820,10 +989,17 @@ fn command(window: HWND, id: i32) {
         ID_DELETE => change(window, Change::Delete),
         ID_LANGUAGE => switch_language(window),
         ID_STICKY => press_sticky(window),
+        ID_WORD_USE => set_keys(window, Which::Word, ID_WORD, ID_WORD_OWN),
+        ID_SEL_USE => set_keys(window, Which::Selection, ID_SEL, ID_SEL_OWN),
         // Enter in the name or text box.
         id if id == IDOK.0 => {
             // SAFETY: no arguments.
             let focus = unsafe { GetFocus() };
+            for (which, list, own, _) in lists() {
+                if item(window, own) == Some(focus) {
+                    set_keys(window, which, list, own);
+                }
+            }
             if [ID_NAME, ID_OUTPUT]
                 .into_iter()
                 .any(|id| item(window, id) == Some(focus))
@@ -959,6 +1135,23 @@ fn arrange(window: HWND) {
     let note = lines + 4 * line + gap;
     place(ID_STICKY_NOTE, margin, note, width, line);
     place(ID_STICKY, margin, note + line + gap / 2, px(280), button);
+    let mut y = top + gap;
+    for (_, list, own, apply) in lists() {
+        let label = if list == ID_WORD {
+            ID_WORD_LABEL
+        } else {
+            ID_SEL_LABEL
+        };
+        place(label, margin, y, width, line);
+        y += line;
+        // A list's height is that of its open drop-down.
+        place(list, margin, y, px(220), px(300));
+        place(own, margin + px(220) + gap, y, px(160), button);
+        place(apply, margin + px(380) + 2 * gap, y, px(110), button);
+        y += button + 3 * gap;
+    }
+    place(ID_KEYS_NOTE, margin, y, width, 4 * line);
+    place(ID_KEYS_MESSAGE, margin, y + 4 * line, width, line);
     place(ID_NAME_LABEL, margin + equals, labels, name, line);
     place(ID_EQUALS, margin, fields, equals, line);
     place(ID_NAME, margin + equals, fields, name, line);
@@ -1032,6 +1225,24 @@ unsafe extern "system" fn window_proc(
                 )
             };
         }
+        // A line was chosen in one of the lists of the Keys page.
+        WM_COMMAND if (wparam.0 >> 16) as u32 == CBN_SELCHANGE => {
+            let id = (wparam.0 & 0xFFFF) as i32;
+            if let Some((which, list, own, _)) = lists().into_iter().find(|l| l.1 == id) {
+                let at = send(window, list, CB_GETCURSEL, 0, 0);
+                if usize::try_from(at)
+                    .ok()
+                    .and_then(|at| keys::choices(which).get(at).copied())
+                    == Some(Choice::Own)
+                {
+                    // Nothing changes until a combination is typed and used.
+                    set_text(window, ID_KEYS_MESSAGE, "");
+                    show_own(window);
+                } else {
+                    set_keys(window, which, list, own);
+                }
+            }
+        }
         // Buttons clicked, and the Enter and Esc keys. The boxes' own
         // notices have a non-zero high word.
         WM_COMMAND if (wparam.0 >> 16) == 0 => command(window, (wparam.0 & 0xFFFF) as i32),
@@ -1041,10 +1252,15 @@ unsafe extern "system" fn window_proc(
             if header.idFrom == ID_TABS as usize && header.code == TCN_SELCHANGE {
                 let tab = match send(window, ID_TABS, TCM_GETCURSEL, 0, 0) {
                     1 => Tab::HowTo,
-                    2 => Tab::About,
+                    2 => Tab::Keys,
+                    3 => Tab::About,
                     _ => Tab::Shortcuts,
                 };
                 STATE.with_borrow_mut(|state| state.tab = tab);
+                if tab == Tab::Keys {
+                    set_text(window, ID_KEYS_MESSAGE, "");
+                    fill_keys(window);
+                }
                 show_page(window);
             } else if header.idFrom == ID_SUBTABS as usize && header.code == TCN_SELCHANGE {
                 let index = send(window, ID_SUBTABS, TCM_GETCURSEL, 0, 0);

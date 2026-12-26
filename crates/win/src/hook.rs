@@ -11,7 +11,6 @@ use std::sync::mpsc::{Receiver, Sender};
 
 use qallap_core::engine::{Engine, Field, Layouts, Options};
 use qallap_core::gate::Verdict;
-use qallap_core::gesture::Trigger;
 use qallap_core::keys::{KeyInput, scan};
 use qallap_core::session::{Job, Origin, Session, Work};
 use qallap_core::shortcuts::{LocalTime, Shortcut};
@@ -105,7 +104,8 @@ pub struct Links {
 struct State {
     session: Session,
     links: Links,
-    trigger: Trigger,
+    /// The key Windows means when it reports Break.
+    break_key: u16,
     classify_seq: u64,
     keyboard: HHOOK,
     mouse: HHOOK,
@@ -184,10 +184,7 @@ impl State {
         let mut extended = event.flags.0 & LLKHF_EXTENDED.0 != 0;
         // Ctrl with Pause or Scroll Lock arrives as Break.
         if event.vkCode == u32::from(VK_CANCEL.0) {
-            code = match self.trigger {
-                Trigger::Key(key @ (0x45 | 0x46)) => key,
-                _ => 0x46,
-            };
+            code = self.break_key;
             extended = false;
         }
         // Some special buttons have no scan code and cannot be replayed.
@@ -284,7 +281,7 @@ impl State {
                 None
             }
             ToHook::Configure(config) => {
-                self.trigger = config.options.trigger;
+                self.break_key = break_key(&config.options);
                 let engine = self.session.engine_mut();
                 engine.set_options(config.options);
                 engine.set_layouts(config.layouts);
@@ -397,6 +394,15 @@ impl State {
     }
 }
 
+/// Pause if a gesture uses it, else Scroll Lock.
+fn break_key(options: &Options) -> u16 {
+    [Some(options.trigger), options.selection]
+        .into_iter()
+        .filter_map(|trigger| trigger?.scan())
+        .find(|&scan| scan == 0x45)
+        .unwrap_or(0x46)
+}
+
 fn caps_lock() -> bool {
     // The first call brings this thread's view of the keyboard up to date.
     // SAFETY: no pointers.
@@ -412,7 +418,7 @@ pub fn run(messages: Receiver<ToHook>, links: Links) -> windows::core::Result<()
     let mut state = State {
         session: Session::new(Engine::new(Options::default(), None)),
         links,
-        trigger: Options::default().trigger,
+        break_key: break_key(&Options::default()),
         classify_seq: 0,
         keyboard: install(true)?,
         mouse: install(false)?,

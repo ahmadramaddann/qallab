@@ -96,6 +96,18 @@ a fix → nothing lost or doubled.
 | File saved by Notepad (and as UTF-16) still works | | |
 | `=سلام` expands whether لا is typed with its own key or as ل then ا | | |
 
+### The Keys page
+
+| Check | Win 10 | Win 11 |
+|---|---|---|
+| Each choice for the word, then for a selection: works at once, without restart, also after one | | |
+| Ctrl + Shift and Alt + Shift: the word is fixed; Alt alone, Alt + Tab and Ctrl + Shift + arrows do nothing | | |
+| With Alt + Shift or Ctrl + Shift also set as the layout hotkey: note which layout you end in | | |
+| Own combination (Ctrl + Shift + V): recorded with any layout active; fixes after you let go; no menu opens with Alt | | |
+| A combination that pauses or pastes, or the other gesture's keys: refused, and the file unchanged | | |
+| Keyboard only: arrows move through each list, past a refused line; Tab reaches the box and its button | | |
+| Arabic and English, 100% and 150%: nothing cut off; "How to use" names the chosen keys | | |
+
 ### Paste recent copies
 
 Copy three lines first. Keep Ctrl+Alt held between presses.

@@ -204,7 +204,11 @@ impl Default for Sequence {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Options {
+    /// Fixes the last word.
     pub trigger: Trigger,
+    /// Converts a selection; `None` goes with the trigger (see
+    /// [`Gestures::choosing`]).
+    pub selection: Option<Trigger>,
     pub double_tap_ms: u64,
     pub pause: Hotkey,
     pub paste: PasteKeys,
@@ -212,10 +216,27 @@ pub struct Options {
     pub clips_max: usize,
 }
 
+impl Options {
+    /// Whether a combination chosen for a gesture already pauses or pastes,
+    /// which would win.
+    pub fn clashes(&self) -> bool {
+        let used = [
+            self.pause,
+            self.paste.cycle,
+            self.paste.add,
+            self.paste.add_line,
+        ];
+        [Some(self.trigger), self.selection]
+            .into_iter()
+            .any(|trigger| matches!(trigger, Some(Trigger::Combo(key)) if used.contains(&key)))
+    }
+}
+
 impl Default for Options {
     fn default() -> Self {
         Self {
             trigger: Trigger::DoubleShift,
+            selection: None,
             double_tap_ms: 400,
             pause: Hotkey {
                 ctrl: true,
@@ -227,6 +248,10 @@ impl Default for Options {
             clips_max: DEFAULT_CLIPS,
         }
     }
+}
+
+fn gestures(options: &Options) -> Gestures {
+    Gestures::choosing(options.trigger, options.selection, options.double_tap_ms)
 }
 
 #[derive(Debug)]
@@ -265,7 +290,7 @@ pub struct Engine {
 
 impl Engine {
     pub fn new(options: Options, layouts: Option<Layouts>) -> Self {
-        let gestures = Gestures::new(options.trigger, options.double_tap_ms);
+        let gestures = gestures(&options);
         let clips = Clips::new(options.clips_max);
         Self {
             options,
@@ -294,7 +319,7 @@ impl Engine {
 
     /// Applies changed settings and forgets the word.
     pub fn set_options(&mut self, options: Options) {
-        self.gestures = Gestures::new(options.trigger, options.double_tap_ms);
+        self.gestures = gestures(&options);
         self.clips.set_max(options.clips_max);
         self.options = options;
         self.paste = None;
@@ -401,7 +426,7 @@ impl Engine {
     /// Whether this press would be kept for Qallap, so that the program never
     /// receives it. Changes nothing.
     pub fn would_take(&self, k: KeyInput) -> bool {
-        let trigger = matches!(self.options.trigger, Trigger::Key(s) if s == k.scan)
+        let trigger = self.gestures.is_key(k.scan)
             && !k.extended
             && !self.paused
             && self.may_type()
@@ -411,6 +436,7 @@ impl Engine {
             || (self.paste_key(k).is_some() && self.may_paste())
             || self.is_paste_undo(k)
             || trigger
+            || self.combo(k).is_some_and(|g| self.wants(g))
     }
 
     /// Answers a [`Query`]. Does nothing if anything has happened since it
@@ -536,7 +562,18 @@ impl Engine {
         if ends_paste {
             self.paste = None;
         }
-        if k.down && matches!(k.modifier(), Some(Modifier::Alt | Modifier::Win)) {
+        // Where a gesture uses Alt, it is Alt let go on its own that forgets.
+        let alt_is_ours = self.options.trigger.uses_alt()
+            || self.options.selection.is_some_and(Trigger::uses_alt);
+        let forgets = match k.modifier() {
+            Some(Modifier::Win) => k.down,
+            Some(Modifier::Alt) if alt_is_ours => {
+                !k.down && gesture.is_none() && !self.gestures.pending()
+            }
+            Some(Modifier::Alt) => k.down,
+            _ => false,
+        };
+        if forgets {
             self.forget();
         }
         if k.modifier().is_some() || !k.down {
@@ -574,7 +611,18 @@ impl Engine {
         }
         // Any other key ends a paste sequence.
         self.paste = None;
-        if matches!(self.options.trigger, Trigger::Key(s) if s == k.scan) && !k.extended {
+        if let Some(wanted) = self.combo(k)
+            && self.wants(wanted)
+        {
+            self.take(k);
+            if !repeat {
+                self.gestures.arm(wanted);
+                // Alt let go alone would open the program's menu.
+                self.silent_paste = self.holds(Modifier::Alt);
+            }
+            return None;
+        }
+        if self.gestures.is_key(k.scan) && !k.extended {
             if gesture.is_some_and(|g| self.wants(g)) {
                 self.take(k);
             }
@@ -602,6 +650,18 @@ impl Engine {
             return None;
         }
         self.type_key(k)
+    }
+
+    /// The gesture whose combination this press is, if any.
+    fn combo(&self, k: KeyInput) -> Option<Gesture> {
+        let is = |trigger| matches!(trigger, Trigger::Combo(key) if self.matches(key, k));
+        if is(self.options.trigger) {
+            Some(Gesture::FixWord)
+        } else if self.options.selection.is_some_and(is) {
+            Some(Gesture::FixSelection)
+        } else {
+            None
+        }
     }
 
     fn take(&mut self, k: KeyInput) {

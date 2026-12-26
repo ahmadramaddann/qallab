@@ -2,6 +2,14 @@
 
 All notable changes to Qallab are listed here.
 
+## [0.5.0] - pre-release
+
+- **Windows:** a "Keys" tab chooses the gesture that fixes the last word and, on
+  its own, the one that converts a selection: Shift or Ctrl twice, Ctrl + Shift,
+  Alt + Shift, an F key, Pause, Scroll Lock, or a combination with Ctrl or Alt.
+  The settings file takes the same as `trigger` and `selection-trigger`. The
+  keys on Ubuntu cannot be changed yet.
+
 ## [0.4.0] - pre-release
 
 - A new program icon: a Q ring holding the head of ق, crossed by a two-headed

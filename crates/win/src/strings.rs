@@ -1,7 +1,8 @@
 //! Everything Qallap says, in Arabic and English.
 
 use qallap_core::engine::{Hotkey, Options};
-use qallap_core::gesture::Trigger;
+use qallap_core::gesture::{Trigger, selection_keys};
+use qallap_core::keys::Modifier;
 use qallap_core::settings::Language;
 use qallap_core::shortcuts_doc::Refusal;
 
@@ -98,6 +99,15 @@ pub enum Text {
     Saved,
     ShortcutsTab,
     HowToTab,
+    KeysTab,
+    KeysWord,
+    KeysSelection,
+    KeysAuto,
+    KeysOwn,
+    KeysUse,
+    KeysClash,
+    KeysSame,
+    KeysTyping,
     AboutTab,
     StickyWarning,
     StickyIsOff,
@@ -107,7 +117,7 @@ pub enum Text {
 }
 
 #[cfg(test)]
-const TEXTS: [Text; 23] = [
+const TEXTS: [Text; 32] = [
     Text::YouType,
     Text::YouGet,
     Text::Name,
@@ -125,6 +135,15 @@ const TEXTS: [Text; 23] = [
     Text::Saved,
     Text::ShortcutsTab,
     Text::HowToTab,
+    Text::KeysTab,
+    Text::KeysWord,
+    Text::KeysSelection,
+    Text::KeysAuto,
+    Text::KeysOwn,
+    Text::KeysUse,
+    Text::KeysClash,
+    Text::KeysSame,
+    Text::KeysTyping,
     Text::AboutTab,
     Text::StickyWarning,
     Text::StickyIsOff,
@@ -159,6 +178,27 @@ pub fn say(text: Text, lang: Lang) -> &'static str {
         Text::ShortcutsTab => ("اختصاراتي", "Shortcuts"),
         Text::HowToTab => ("كيف أستعمله", "How to use"),
         Text::AboutTab => ("حول البرنامج", "About"),
+        Text::KeysTab => ("المفاتيح", "Keys"),
+        Text::KeysWord => ("إصلاح الكلمة الأخيرة", "Fix the last word"),
+        Text::KeysSelection => ("تحويل النص المحدد", "Convert selected text"),
+        Text::KeysAuto => (
+            "تلقائي (مع Ctrl أو Shift)",
+            "Automatic (with Ctrl or Shift)",
+        ),
+        Text::KeysOwn => ("تركيبة أختارها…", "My own combination…"),
+        Text::KeysUse => ("استعملها", "Use it"),
+        Text::KeysClash => (
+            "هذه التركيبة مستعملة للإيقاف أو اللصق.",
+            "That combination already pauses or pastes.",
+        ),
+        Text::KeysSame => (
+            "هذه مفاتيح الحركة الأخرى.",
+            "Those are the other gesture's keys.",
+        ),
+        Text::KeysTyping => (
+            "اضغط في الخانة تركيبة فيها Ctrl أو Alt، أو مفتاح F.",
+            "Press in the box a combination with Ctrl or Alt, or an F key.",
+        ),
         Text::StickyWarning => (
             "ضغط Shift خمس مرات يفتح نافذة «المفاتيح الثابتة» في ويندوز.",
             "Pressing Shift five times opens the Sticky Keys question in Windows.",
@@ -225,7 +265,7 @@ pub fn key_name(scan: u16) -> String {
     }
 }
 
-fn combination(key: Hotkey) -> String {
+pub fn combination(key: Hotkey) -> String {
     let mut parts = Vec::new();
     for (held, name) in [(key.ctrl, "Ctrl"), (key.alt, "Alt"), (key.shift, "Shift")] {
         if held {
@@ -240,9 +280,8 @@ fn combination(key: Hotkey) -> String {
     parts.join(" + ")
 }
 
-/// How the gestures are made with the trigger in use: fix the last word, and
-/// convert a selection.
-fn gestures(trigger: Trigger, lang: Lang) -> (String, String) {
+/// How one gesture is made.
+fn gesture_words(trigger: Trigger, lang: Lang) -> String {
     let arabic = lang == Lang::Arabic;
     let twice = |key: &str| {
         if arabic {
@@ -251,24 +290,46 @@ fn gestures(trigger: Trigger, lang: Lang) -> (String, String) {
             format!("press {key} twice")
         }
     };
-    match trigger {
-        Trigger::DoubleShift => (twice("Shift"), format!("Ctrl + {}", twice("Shift"))),
-        Trigger::DoubleCtrl => (twice("Ctrl"), format!("Shift + {}", twice("Ctrl"))),
-        Trigger::Key(scan) => {
-            let key = key_name(scan);
-            let once = if arabic {
-                format!("اضغط {key}")
-            } else {
-                format!("press {key}")
-            };
-            (once.clone(), format!("Ctrl + {once}"))
+    let once = |keys: String| {
+        if arabic {
+            format!("اضغط {keys}")
+        } else {
+            format!("press {keys}")
         }
+    };
+    let together = |keys: &str| {
+        if arabic {
+            format!("اضغط {keys} معًا ثم ارفعهما")
+        } else {
+            format!("press {keys} together and let go")
+        }
+    };
+    match trigger {
+        Trigger::DoubleShift => twice("Shift"),
+        Trigger::DoubleCtrl => twice("Ctrl"),
+        Trigger::CtrlShift => together("Ctrl + Shift"),
+        Trigger::AltShift => together("Alt + Shift"),
+        Trigger::Key(scan) => once(key_name(scan)),
+        Trigger::Combo(key) => once(combination(key)),
     }
+}
+
+/// How the gestures are made: fix the last word, and convert a selection.
+fn gestures(options: &Options, lang: Lang) -> (String, String) {
+    let fix = gesture_words(options.trigger, lang);
+    let (keys, held) = selection_keys(options.trigger, options.selection);
+    let select = gesture_words(keys, lang);
+    let select = match held {
+        Some(Modifier::Shift) => format!("Shift + {select}"),
+        Some(_) => format!("Ctrl + {select}"),
+        None => select,
+    };
+    (fix, select)
 }
 
 /// Above the box to try things in.
 pub fn try_label(options: &Options, lang: Lang) -> String {
-    let (fix, _) = gestures(options.trigger, lang);
+    let (fix, _) = gestures(options, lang);
     match lang {
         Lang::Arabic => format!("جرّب هنا: اكتب lvpfh ثم {fix}"),
         Lang::English => format!("Try here: type lvpfh, then {fix}"),
@@ -293,7 +354,7 @@ pub fn feature_title(feature: Feature, lang: Lang) -> &'static str {
 /// The few lines under a feature's picture, naming the keys that are in use.
 pub fn help_lines(feature: Feature, options: &Options, lang: Lang) -> Vec<String> {
     let arabic = lang == Lang::Arabic;
-    let (fix, select) = gestures(options.trigger, lang);
+    let (fix, select) = gestures(options, lang);
     let pause = combination(options.pause);
     match (feature, arabic) {
         (Feature::FixWord, true) => vec![
