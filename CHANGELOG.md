@@ -2,7 +2,7 @@
 
 All notable changes to Qallab are listed here.
 
-## [Unreleased]
+## [0.5.0] - pre-release
 
 - **Windows:** a "Keys" tab chooses the gesture that fixes the last word and, on
   its own, the one that converts a selection: Shift or Ctrl twice, Ctrl + Shift,
