@@ -5,3 +5,5 @@
 بسم = بسم الله الرحمن الرحيم
 d, date = {date}
 t, time = {time}
+@g = @gmail.com
+@h = @hotmail.com

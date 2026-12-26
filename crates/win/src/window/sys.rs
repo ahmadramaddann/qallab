@@ -27,24 +27,28 @@ use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     EnableWindow, GetFocus, MAPVK_VK_TO_VSC, MAPVK_VSC_TO_VK, MapVirtualKeyW, SetFocus,
 };
+use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CB_ADDSTRING, CB_GETCURSEL, CB_SETCURSEL, CBN_SELCHANGE, CBS_DROPDOWNLIST, CreateWindowExW,
-    DefWindowProcW, DestroyWindow, ES_AUTOHSCROLL, ES_AUTOVSCROLL, ES_MULTILINE, ES_WANTRETURN,
-    GetClientRect, GetDlgItem, GetNextDlgTabItem, GetWindowRect, GetWindowTextLengthW,
-    GetWindowTextW, HMENU, IDC_ARROW, IDCANCEL, IDNO, IDOK, IDYES, IsDialogMessageW, IsIconic,
-    KillTimer, LoadCursorW, LoadIconW, MB_DEFBUTTON2, MB_ICONQUESTION, MB_RIGHT, MB_RTLREADING,
-    MB_YESNO, MSG, MessageBoxW, RegisterClassW, SPI_GETCLIENTAREAANIMATION, SW_HIDE, SW_SHOW,
-    SW_SHOWNORMAL, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
-    SendMessageW, SetForegroundWindow, SetTimer, SetWindowPos, SetWindowTextW, ShowWindow,
-    SystemParametersInfoW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE, WM_COMMAND, WM_DESTROY,
-    WM_DPICHANGED, WM_NEXTDLGCTL, WM_NOTIFY, WM_SETFONT, WM_SETTINGCHANGE, WM_SIZE, WM_TIMER,
-    WNDCLASSW, WS_BORDER, WS_CHILD, WS_EX_CLIENTEDGE, WS_EX_LAYOUTRTL, WS_OVERLAPPEDWINDOW,
-    WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
+    AppendMenuW, CB_ADDSTRING, CB_DELETESTRING, CB_GETCURSEL, CB_INSERTSTRING, CB_SETCURSEL,
+    CBN_SELCHANGE, CBS_DROPDOWNLIST, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu,
+    DestroyWindow, ES_AUTOHSCROLL, ES_AUTOVSCROLL, ES_MULTILINE, ES_WANTRETURN, GetClientRect,
+    GetDlgItem, GetNextDlgTabItem, GetWindowRect, GetWindowTextLengthW, GetWindowTextW, HMENU,
+    IDC_ARROW, IDCANCEL, IDNO, IDOK, IDYES, IsDialogMessageW, IsIconic, KillTimer, LoadCursorW,
+    LoadIconW, MB_DEFBUTTON2, MB_ICONQUESTION, MB_RIGHT, MB_RTLREADING, MB_YESNO, MF_CHECKED,
+    MF_GRAYED, MF_POPUP, MF_STRING, MSG, MessageBoxW, RegisterClassW, SPI_GETCLIENTAREAANIMATION,
+    SW_HIDE, SW_SHOW, SW_SHOWNORMAL, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER,
+    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SendMessageW, SetForegroundWindow, SetTimer, SetWindowPos,
+    SetWindowTextW, ShowWindow, SystemParametersInfoW, TPM_LAYOUTRTL, TPM_NONOTIFY, TPM_RETURNCMD,
+    TrackPopupMenu, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE, WM_COMMAND, WM_DESTROY, WM_DPICHANGED,
+    WM_NEXTDLGCTL, WM_NOTIFY, WM_SETFONT, WM_SETTINGCHANGE, WM_SIZE, WM_TIMER, WNDCLASSW,
+    WS_BORDER, WS_CHILD, WS_EX_CLIENTEDGE, WS_EX_LAYOUTRTL, WS_OVERLAPPEDWINDOW, WS_TABSTOP,
+    WS_VISIBLE, WS_VSCROLL,
 };
 use windows::core::{BOOL, HSTRING, PCWSTR, PWSTR, w};
 
 use super::canvas::{self, Picture};
 use super::keys::{self, Choice, Which};
+use super::suggest;
 use super::{Tab, animates, keeps_a_name, rows, scale};
 use crate::help::{self, Feature, scene};
 use crate::sticky::{self, Offer};
@@ -84,6 +88,9 @@ const ID_SEL_OWN: i32 = 129;
 const ID_SEL_USE: i32 = 130;
 const ID_KEYS_NOTE: i32 = 131;
 const ID_KEYS_MESSAGE: i32 = 132;
+const ID_ISSUES: i32 = 133;
+const ID_COPY_MAIL: i32 = 134;
+const ID_SUGGEST: i32 = 135;
 const ID_LINES: i32 = 119;
 const ID_STICKY_NOTE: i32 = 120;
 const ID_STICKY: i32 = 121;
@@ -92,7 +99,7 @@ const PICTURE_TIMER: usize = 2;
 const PICTURE_MS: u32 = 40;
 
 /// What only the third page shows.
-const ABOUT_PAGE: [i32; 1] = [ID_ABOUT];
+const ABOUT_PAGE: [i32; 3] = [ID_ABOUT, ID_ISSUES, ID_COPY_MAIL];
 const KEYS_PAGE: [i32; 10] = [
     ID_WORD_LABEL,
     ID_WORD,
@@ -110,7 +117,7 @@ const KEYS_PAGE: [i32; 10] = [
 const HELP_PAGE: [i32; 3] = [ID_SUBTABS, ID_CANVAS, ID_LINES];
 
 /// What only the first page shows.
-const SHORTCUTS_PAGE: [i32; 12] = [
+const SHORTCUTS_PAGE: [i32; 13] = [
     ID_LIST,
     ID_NAME_LABEL,
     ID_EQUALS,
@@ -122,11 +129,12 @@ const SHORTCUTS_PAGE: [i32; 12] = [
     ID_ADD,
     ID_SAVE,
     ID_DELETE,
+    ID_SUGGEST,
     ID_MESSAGE,
 ];
 
 /// Every control, in the order Tab visits them.
-const CONTROLS: [i32; 32] = [
+const CONTROLS: [i32; 35] = [
     ID_WORD_LABEL,
     ID_WORD,
     ID_WORD_OWN,
@@ -143,6 +151,8 @@ const CONTROLS: [i32; 32] = [
     ID_CANVAS,
     ID_LINES,
     ID_ABOUT,
+    ID_ISSUES,
+    ID_COPY_MAIL,
     ID_STICKY_NOTE,
     ID_STICKY,
     ID_LIST,
@@ -156,13 +166,14 @@ const CONTROLS: [i32; 32] = [
     ID_ADD,
     ID_SAVE,
     ID_DELETE,
+    ID_SUGGEST,
     ID_MESSAGE,
     ID_TRY_LABEL,
     ID_TRY_BOX,
 ];
 /// What is switched off when the file cannot be read.
-const EDITING: [i32; 7] = [
-    ID_NAME, ID_OUTPUT, ID_DATE, ID_TIME, ID_ADD, ID_SAVE, ID_DELETE,
+const EDITING: [i32; 8] = [
+    ID_NAME, ID_OUTPUT, ID_DATE, ID_TIME, ID_ADD, ID_SAVE, ID_DELETE, ID_SUGGEST,
 ];
 
 // Sizes at 96 dpi.
@@ -418,6 +429,12 @@ fn fill_keys(window: HWND) {
     let lang = STATE.with_borrow(|state| state.lang);
     for (which, list, own, _) in lists() {
         let (at, key) = keys::current(which, &options);
+        if which == Which::Selection {
+            // Its first line follows the word's keys.
+            let name = util::wide(&keys::auto_label(options.trigger, lang));
+            send(window, list, CB_DELETESTRING, 0, 0);
+            send(window, list, CB_INSERTSTRING, 0, name.as_ptr() as isize);
+        }
         send(window, list, CB_SETCURSEL, at, 0);
         let held = key.map_or(0, |key| {
             // SAFETY: no pointers.
@@ -692,6 +709,9 @@ fn add_controls(window: HWND, lang: Lang) -> windows::core::Result<()> {
     child(window, canvas::CLASS, ID_CANVAS, plain, flat)?;
     child(window, w!("STATIC"), ID_LINES, plain, flat)?;
     child(window, w!("STATIC"), ID_ABOUT, plain, flat)?;
+    for id in [ID_ISSUES, ID_COPY_MAIL] {
+        child(window, w!("BUTTON"), id, WS_TABSTOP, flat)?;
+    }
     child(window, w!("STATIC"), ID_STICKY_NOTE, plain, flat)?;
     child(window, w!("BUTTON"), ID_STICKY, WS_TABSTOP, flat)?;
     child(window, w!("SysListView32"), ID_LIST, list, flat)?;
@@ -700,7 +720,7 @@ fn add_controls(window: HWND, lang: Lang) -> windows::core::Result<()> {
     child(window, w!("EDIT"), ID_NAME, line, flat)?;
     child(window, w!("STATIC"), ID_OUTPUT_LABEL, plain, flat)?;
     child(window, w!("EDIT"), ID_OUTPUT, line, flat)?;
-    for id in [ID_DATE, ID_TIME, ID_ADD, ID_SAVE, ID_DELETE] {
+    for id in [ID_DATE, ID_TIME, ID_ADD, ID_SAVE, ID_DELETE, ID_SUGGEST] {
         child(window, w!("BUTTON"), id, WS_TABSTOP, flat)?;
     }
     child(window, w!("STATIC"), ID_MESSAGE, plain, flat)?;
@@ -748,6 +768,9 @@ fn add_controls(window: HWND, lang: Lang) -> windows::core::Result<()> {
         (ID_ADD, strings::say(Text::Add, lang)),
         (ID_SAVE, strings::say(Text::SaveChange, lang)),
         (ID_DELETE, strings::say(Text::Delete, lang)),
+        (ID_SUGGEST, strings::say(Text::Suggestions, lang)),
+        (ID_ISSUES, strings::say(Text::OpenIssues, lang)),
+        (ID_COPY_MAIL, strings::say(Text::CopyMail, lang)),
         (ID_WORD_LABEL, strings::say(Text::KeysWord, lang)),
         (ID_WORD_USE, strings::say(Text::KeysUse, lang)),
         (ID_SEL_LABEL, strings::say(Text::KeysSelection, lang)),
@@ -980,6 +1003,75 @@ fn insert(window: HWND, what: &str) {
     }
 }
 
+fn open_issues(window: HWND) {
+    let page = HSTRING::from(concat!(env!("CARGO_PKG_REPOSITORY"), "/issues"));
+    // SAFETY: the strings outlive the call. The browser does the rest.
+    unsafe {
+        ShellExecuteW(
+            Some(window),
+            w!("open"),
+            &page,
+            PCWSTR::null(),
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        );
+    }
+}
+
+/// The ready shortcuts, a submenu each group, under their button. One chosen is
+/// added as if typed into the boxes; one whose name is in use is ticked.
+fn suggest_menu(window: HWND) {
+    let (loaded, lang) = STATE.with_borrow(|state| (state.loaded.clone(), state.lang));
+    let (Some(loaded), Some(button)) = (loaded, item(window, ID_SUGGEST)) else {
+        return;
+    };
+    let mut items = Vec::new();
+    // SAFETY: the menus are ours, the strings outlive each call, and destroying
+    // the menu destroys its submenus.
+    let chosen = unsafe {
+        let Ok(menu) = CreatePopupMenu() else { return };
+        for group in &suggest::GROUPS {
+            let Ok(sub) = CreatePopupMenu() else { continue };
+            for &(name, text) in group.items {
+                items.push((name, text));
+                let flags = if suggest::free(&loaded, name, text) {
+                    MF_STRING
+                } else {
+                    MF_STRING | MF_CHECKED | MF_GRAYED
+                };
+                // The mark keeps "=@g" the right way round in Arabic.
+                let mark = if name.is_ascii() { "\u{200E}" } else { "" };
+                let line = HSTRING::from(format!("{text}\t{mark}={name}"));
+                let _ = AppendMenuW(sub, flags, items.len(), &line);
+            }
+            let title = HSTRING::from(group.title(lang));
+            let _ = AppendMenuW(menu, MF_POPUP, sub.0 as usize, &title);
+        }
+        let mut at = RECT::default();
+        let _ = GetWindowRect(button, &mut at);
+        let mut flags = TPM_RETURNCMD | TPM_NONOTIFY;
+        if lang == Lang::Arabic {
+            flags |= TPM_LAYOUTRTL;
+        }
+        let chosen = TrackPopupMenu(menu, flags, at.left, at.bottom, None, window, None);
+        let _ = DestroyMenu(menu);
+        chosen.0
+    };
+    let Some(&(name, text)) = usize::try_from(chosen)
+        .ok()
+        .and_then(|id| items.get(id.checked_sub(1)?))
+    else {
+        return;
+    };
+    // What was half typed in the boxes comes back afterwards.
+    let typed = (get_text(window, ID_NAME), get_text(window, ID_OUTPUT));
+    set_text(window, ID_NAME, name);
+    set_text(window, ID_OUTPUT, text);
+    change(window, Change::Add);
+    set_text(window, ID_NAME, &typed.0);
+    set_text(window, ID_OUTPUT, &typed.1);
+}
+
 fn command(window: HWND, id: i32) {
     match id {
         ID_DATE => insert(window, "{date}"),
@@ -987,6 +1079,13 @@ fn command(window: HWND, id: i32) {
         ID_ADD => change(window, Change::Add),
         ID_SAVE => change(window, Change::Save),
         ID_DELETE => change(window, Change::Delete),
+        ID_SUGGEST => suggest_menu(window),
+        ID_ISSUES => open_issues(window),
+        ID_COPY_MAIL => {
+            crate::clipboard::set_text(strings::MAIL);
+            let lang = STATE.with_borrow(|state| state.lang);
+            set_text(window, ID_COPY_MAIL, strings::say(Text::Copied, lang));
+        }
         ID_LANGUAGE => switch_language(window),
         ID_STICKY => press_sticky(window),
         ID_WORD_USE => set_keys(window, Which::Word, ID_WORD, ID_WORD_OWN),
@@ -1128,6 +1227,15 @@ fn arrange(window: HWND) {
     place(ID_LIST, margin, top, width, (labels - gap - top).max(0));
     place(ID_SUBTABS, margin, top, width, button);
     place(ID_ABOUT, margin, top + gap, width, 10 * line);
+    let contact = top + gap + 10 * line;
+    place(ID_ISSUES, margin, contact, px(200), button);
+    place(
+        ID_COPY_MAIL,
+        margin + px(200) + gap,
+        contact,
+        px(160),
+        button,
+    );
     let picture = top + button + gap;
     place(ID_CANVAS, margin, picture, width, px(PICTURE_HEIGHT));
     let lines = picture + px(PICTURE_HEIGHT) + gap;
@@ -1145,9 +1253,9 @@ fn arrange(window: HWND) {
         place(label, margin, y, width, line);
         y += line;
         // A list's height is that of its open drop-down.
-        place(list, margin, y, px(220), px(300));
-        place(own, margin + px(220) + gap, y, px(160), button);
-        place(apply, margin + px(380) + 2 * gap, y, px(110), button);
+        place(list, margin, y, px(270), px(300));
+        place(own, margin + px(270) + gap, y, px(140), button);
+        place(apply, margin + px(410) + 2 * gap, y, px(100), button);
         y += button + 3 * gap;
     }
     place(ID_KEYS_NOTE, margin, y, width, 4 * line);
@@ -1163,8 +1271,8 @@ fn arrange(window: HWND) {
         line,
     );
     place(ID_OUTPUT, output_x, fields, width + margin - output_x, line);
-    let each = (width - 4 * gap) / 5;
-    for (index, id) in [ID_DATE, ID_TIME, ID_ADD, ID_SAVE, ID_DELETE]
+    let each = (width - 5 * gap) / 6;
+    for (index, id) in [ID_DATE, ID_TIME, ID_ADD, ID_SAVE, ID_DELETE, ID_SUGGEST]
         .into_iter()
         .enumerate()
     {

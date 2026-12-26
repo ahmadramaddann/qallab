@@ -125,7 +125,7 @@ Then read [all the limits](docs/technical.en.md#all-the-limits).
 
 ## <picture><img src="docs/media/icons/thanks.svg" alt="" width="26" height="26"></picture>&nbsp;Help and other pages
 
-- Found a fault, or have an idea? [Open an issue](https://github.com/ahmadramaddann/qallap/issues). For security faults, see the [security policy](SECURITY.md).
+- Found a fault, or have an idea? [Open an issue](https://github.com/ahmadramaddann/qallap/issues). Or write to qallap.app@gmail.com. For security faults, see the [security policy](SECURITY.md).
 - [Technical page](docs/technical.en.md): settings, checks, Ubuntu in detail, limits, building from source.
 - [Contributing](CONTRIBUTING.md) · [Qallap brand](docs/brand/README.md) · [العربية](README.md)
 - MIT licence. Logic translated from [gswitch](https://github.com/arumata/gswitch), © 2025 arumata.

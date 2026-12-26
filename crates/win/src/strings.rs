@@ -103,6 +103,10 @@ pub enum Text {
     KeysWord,
     KeysSelection,
     KeysAuto,
+    Suggestions,
+    OpenIssues,
+    CopyMail,
+    Copied,
     KeysOwn,
     KeysUse,
     KeysClash,
@@ -117,7 +121,7 @@ pub enum Text {
 }
 
 #[cfg(test)]
-const TEXTS: [Text; 32] = [
+const TEXTS: [Text; 36] = [
     Text::YouType,
     Text::YouGet,
     Text::Name,
@@ -139,6 +143,10 @@ const TEXTS: [Text; 32] = [
     Text::KeysWord,
     Text::KeysSelection,
     Text::KeysAuto,
+    Text::Suggestions,
+    Text::OpenIssues,
+    Text::CopyMail,
+    Text::Copied,
     Text::KeysOwn,
     Text::KeysUse,
     Text::KeysClash,
@@ -181,10 +189,11 @@ pub fn say(text: Text, lang: Lang) -> &'static str {
         Text::KeysTab => ("المفاتيح", "Keys"),
         Text::KeysWord => ("إصلاح الكلمة الأخيرة", "Fix the last word"),
         Text::KeysSelection => ("تحويل النص المحدد", "Convert selected text"),
-        Text::KeysAuto => (
-            "تلقائي (مع Ctrl أو Shift)",
-            "Automatic (with Ctrl or Shift)",
-        ),
+        Text::KeysAuto => ("تلقائي", "Automatic"),
+        Text::Suggestions => ("اقتراحات…", "Suggestions…"),
+        Text::OpenIssues => ("افتح صفحة الملاحظات", "Open the feedback page"),
+        Text::CopyMail => ("انسخ البريد", "Copy the address"),
+        Text::Copied => ("نُسخ البريد", "Address copied"),
         Text::KeysOwn => ("تركيبة أختارها…", "My own combination…"),
         Text::KeysUse => ("استعملها", "Use it"),
         Text::KeysClash => (
@@ -490,17 +499,20 @@ pub fn tooltip(
     text
 }
 
+/// Where to write to about the program.
+pub const MAIL: &str = "qallap.app@gmail.com";
+
 pub fn about(lang: Lang) -> String {
     let version = env!("CARGO_PKG_VERSION");
     let repository = env!("CARGO_PKG_REPOSITORY");
     match lang {
         Lang::Arabic => format!(
             "{NAME}\nالإصدار {version}\n\nبرنامج حر برخصة MIT، لا يتصل بأي شبكة.\n\
-             يستفيد من منطق gswitch (© 2025 arumata).\n\n{repository}"
+             يستفيد من منطق gswitch (© 2025 arumata).\n\nللتواصل: {MAIL}\n{repository}"
         ),
         Lang::English => format!(
             "{NAME}\nVersion {version}\n\nFree software under the MIT licence. It uses no network.\n\
-             Builds on logic from gswitch (© 2025 arumata).\n\n{repository}"
+             Builds on logic from gswitch (© 2025 arumata).\n\nContact: {MAIL}\n{repository}"
         ),
     }
 }
@@ -637,6 +649,7 @@ mod tests {
                 "gswitch",
                 "arumata",
                 "github.com",
+                MAIL,
                 env!("CARGO_PKG_VERSION"),
             ] {
                 assert!(text.contains(part), "{part}");

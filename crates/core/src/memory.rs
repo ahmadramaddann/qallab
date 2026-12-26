@@ -88,6 +88,15 @@ impl Word {
             .sum()
     }
 
+    /// Drops the first `keys` keys and returns how many characters they typed.
+    pub fn split_to(&mut self, keys: usize) -> usize {
+        let keys = keys.min(self.keys.len());
+        self.keys
+            .drain(..keys)
+            .map(|(_, typed)| typed.chars().count())
+            .sum()
+    }
+
     pub fn strokes(&self) -> Vec<Stroke> {
         self.keys.iter().map(|&(stroke, _)| stroke).collect()
     }

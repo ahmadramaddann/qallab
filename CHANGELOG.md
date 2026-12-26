@@ -2,8 +2,16 @@
 
 All notable changes to Qallab are listed here.
 
-## [0.5.1] - pre-release
+## [0.6.0] - pre-release
 
+- **Windows:** "Suggestions…" on the Shortcuts tab adds ready shortcuts:
+  greetings, mail, Claude commands and common programs. The lists are fixed;
+  nothing you type is looked at, and no shortcut is replaced.
+- A shortcut whose name starts with `@` also works stuck to what is before it:
+  `someone=@g` then Space gives `someone@gmail.com`.
+- **Windows:** the "About" tab gives the address qallap.app@gmail.com, with
+  buttons that copy it and open the feedback page.
+- **Windows:** the Keys tab's automatic choice names the keys it means.
 - **Windows:** a password shown in letters (the eye button) is left alone: a
   one-line box labelled as a password, or seen holding one, counts as a password
   field.

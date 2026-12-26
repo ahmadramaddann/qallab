@@ -127,7 +127,7 @@
 
 ## <picture><img src="docs/media/icons/thanks.svg" alt="" width="26" height="26"></picture>&nbsp;المساعدة وصفحات أخرى
 
-- وجدت خللًا أو عندك اقتراح؟ [افتح بلاغًا](https://github.com/ahmadramaddann/qallap/issues). وللثغرات الأمنية انظر [سياسة الأمان](SECURITY.md).
+- وجدت خللًا أو عندك اقتراح؟ [افتح بلاغًا](https://github.com/ahmadramaddann/qallap/issues). أو راسل qallap.app@gmail.com. وللثغرات الأمنية انظر [سياسة الأمان](SECURITY.md).
 - [الصفحة التقنية](docs/technical.md): الإعدادات، والتحقق، وأوبونتو بالتفصيل، والحدود، والبناء من المصدر.
 - [المساهمة](CONTRIBUTING.md) · [هوية قلّاب](docs/brand/README.md) · [English](README.en.md)
 - رخصة MIT. والمنطق مترجم من [gswitch](https://github.com/arumata/gswitch)، © 2025 arumata.

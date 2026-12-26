@@ -45,6 +45,7 @@ pub fn scale(size: i32, dpi: u32) -> i32 {
 }
 
 pub mod keys;
+pub mod suggest;
 
 #[cfg(windows)]
 mod canvas;
