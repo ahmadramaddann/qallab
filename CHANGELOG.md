@@ -2,6 +2,14 @@
 
 All notable changes to Qallab are listed here.
 
+## [0.5.1] - pre-release
+
+- **Windows:** a password shown in letters (the eye button) is left alone: a
+  one-line box labelled as a password, or seen holding one, counts as a password
+  field.
+- A shortcut is now called a shortcut everywhere: `=shortcut` then Space, not
+  `=name`.
+
 ## [0.5.0] - pre-release
 
 - **Windows:** a "Keys" tab chooses the gesture that fixes the last word and, on
@@ -19,7 +27,7 @@ All notable changes to Qallab are listed here.
 - **Windows:** the installer has a box, ticked on a first install, that starts
   Qallap with Windows. The window has an "About" tab, which the menu's item now
   opens.
-- **Ubuntu:** shortcuts: `=name` then Space types the text from
+- **Ubuntu:** shortcuts: `=shortcut` then Space types the text from
   `~/.config/qallap/shortcuts.txt`, in the format of Windows, and a double Shift
   at once puts back what was typed.
 
@@ -94,7 +102,7 @@ First version.
 
 - Double Shift fixes the last word and switches layout; again to undo.
 - Ctrl + double Shift converts the selected text.
-- `=name` then Space expands a shortcut from your own file.
+- `=shortcut` then Space expands a shortcut from your own file.
 - Ctrl + Alt + V pastes recent copies, kept in memory only: cycle, add, add on a
   new line, Esc to take it back.
 - Arabic 101, 102 and 102 AZERTY with English, including lam-alef (لا).

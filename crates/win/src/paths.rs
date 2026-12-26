@@ -28,8 +28,8 @@ pub use qallap_core::shortcuts::EXAMPLE as SHORTCUTS_EXAMPLE;
 /// The file 0.1.0 wrote, in which every example was switched off.
 const SHORTCUTS_EXAMPLE_0_1: &str = "\
 # Qallab shortcuts — اختصارات قلّاب
-# One per line:   name, alias = text
-# Type =name then Space.   اكتب ‎=الاسم ثم مسافة
+# One per line:   shortcut, alias = text
+# Type =shortcut then Space.   اكتب ‎=الاختصار ثم مسافة
 # {date} is today's date and {time} is the time.
 #
 # Remove the # in front of a line to use it:

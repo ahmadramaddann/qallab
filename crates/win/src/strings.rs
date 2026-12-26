@@ -156,7 +156,7 @@ pub fn say(text: Text, lang: Lang) -> &'static str {
     let (arabic, english) = match text {
         Text::YouType => ("تكتب", "You type"),
         Text::YouGet => ("فيظهر", "You get"),
-        Text::Name => ("الاسم (ثم مسافة)", "Name (then Space)"),
+        Text::Name => ("الاختصار (ثم مسافة)", "Shortcut (then Space)"),
         Text::Output => ("النص الذي يظهر", "Text that appears"),
         Text::InsertDate => ("أدرج التاريخ", "Insert date"),
         Text::InsertTime => ("أدرج الوقت", "Insert time"),
@@ -226,9 +226,9 @@ pub fn refusal(why: &Refusal, lang: Lang) -> String {
     let arabic = lang == Lang::Arabic;
     let pick = |ar: &str, en: &str| if arabic { ar } else { en }.to_owned();
     match why {
-        Refusal::EmptyName => pick("اكتب اسمًا للاختصار.", "Give the shortcut a name."),
+        Refusal::EmptyName => pick("اكتب الاختصار.", "Type the shortcut."),
         Refusal::BadName(name) if arabic => {
-            format!("«{name}»: الاسم بلا مسافات ولا = ولا يبدأ بـ #.")
+            format!("«{name}»: الاختصار بلا مسافات ولا = ولا يبدأ بـ #.")
         }
         Refusal::BadName(name) => format!("\"{name}\": no spaces or =, and no # at the start."),
         Refusal::Taken(name) if arabic => format!("«{name}» مستعمل في اختصار آخر."),

@@ -12,7 +12,7 @@ More than the [Qallap page](../README.en.md) holds, for those who want it.
 
 ## <picture><img src="media/icons/settings.svg" alt="" width="26" height="26"></picture>&nbsp;Editing the files by hand, and settings
 
-On Windows, shortcuts and settings are plain text files in `%APPDATA%\qallap`; the settings open from "Edit settings" in the menu. Saved changes apply by themselves. One shortcut per line, `name, alias = text`; `{date}` and `{time}` are filled in. Names work in either layout. Ideas: [`suggestions/common.txt`](../suggestions/common.txt).
+On Windows, shortcuts and settings are plain text files in `%APPDATA%\qallap`; the settings open from "Edit settings" in the menu. Saved changes apply by themselves. One shortcut per line, `shortcut, alias = text`; `{date}` and `{time}` are filled in. Shortcuts work in either layout. Ideas: [`suggestions/common.txt`](../suggestions/common.txt).
 
 ```
 سلام = السلام عليكم ورحمة الله وبركاته
@@ -37,7 +37,7 @@ No networking library is imported (checked on every build), and the installer ad
 
 An extension for GNOME 50 on Ubuntu 26.04 (Wayland). The install steps are on the [Qallap page](../README.en.md#on-ubuntu-a-first-stage-to-try). It fixes the last word with a double Shift, puts it back, converts the selection with Ctrl + double Shift, pauses from its icon or with Ctrl + Shift + F12, and has shortcuts. Paste history and the window are not in it yet.
 
-Your shortcuts are in `~/.config/qallap/shortcuts.txt`, one `name = text` per line, as on Windows; a `gswitch` shortcuts file can be copied there. Changes count at once. With no file, the examples apply: `=سلام`, `=جزاك`, `=بسم`, `=d` and `=t`.
+Your shortcuts are in `~/.config/qallap/shortcuts.txt`, one `shortcut = text` per line, as on Windows; a `gswitch` shortcuts file can be copied there. Changes count at once. With no file, the examples apply: `=سلام`, `=جزاك`, `=بسم`, `=d` and `=t`.
 
 **Start a shortcut with = every time: without it nothing appears.** For example `=d`, then Space. A double Shift at once puts back what you typed.
 
