@@ -15,10 +15,10 @@
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/demo-night.gif"><img src="docs/media/demo.gif" alt="رسم توضيحي: lvpfh تصير «مرحبا» بعد ضغط Shift مرتين" width="640"></picture>
 
-<a href="https://github.com/ahmadramaddann/qallap/releases/download/v0.5.0/qallap-0.5.0-setup.exe"><img src="docs/media/download-windows-ar.svg" alt="تنزيل لويندوز (تجريبي)" width="250"></a>
-<a href="https://github.com/ahmadramaddann/qallap/releases/download/v0.5.0/qallap-0.5.0-gnome.zip"><img src="docs/media/download-ubuntu-ar.svg" alt="تنزيل لأوبونتو (تجريبي)" width="250"></a>
+<a href="https://github.com/ahmadramaddann/qallap/releases/download/v0.6.0/qallap-0.6.0-setup.exe"><img src="docs/media/download-windows-ar.svg" alt="تنزيل لويندوز (تجريبي)" width="250"></a>
+<a href="https://github.com/ahmadramaddann/qallap/releases/download/v0.6.0/qallap-0.6.0-gnome.zip"><img src="docs/media/download-ubuntu-ar.svg" alt="تنزيل لأوبونتو (تجريبي)" width="250"></a>
 <br>
-<a href="https://github.com/ahmadramaddann/qallap/releases/download/v0.5.0/qallap-0.5.0-portable.zip"><img src="docs/media/download-portable-ar.svg" alt="النسخة المحمولة (تجريبي)" width="200"></a>
+<a href="https://github.com/ahmadramaddann/qallap/releases/download/v0.6.0/qallap-0.6.0-portable.zip"><img src="docs/media/download-portable-ar.svg" alt="النسخة المحمولة (تجريبي)" width="200"></a>
 
 <p dir="rtl">ويندوز 10 و11 &nbsp;|&nbsp; أوبونتو 26.04 مع GNOME 50 (مرحلة أولى)</p>
 
@@ -33,7 +33,7 @@
 
 ### على ويندوز
 
-1. نزّل [`qallap-0.5.0-setup.exe`](https://github.com/ahmadramaddann/qallap/releases/download/v0.5.0/qallap-0.5.0-setup.exe) (أو [النسخة المحمولة](https://github.com/ahmadramaddann/qallap/releases/download/v0.5.0/qallap-0.5.0-portable.zip)).
+1. نزّل [`qallap-0.6.0-setup.exe`](https://github.com/ahmadramaddann/qallap/releases/download/v0.6.0/qallap-0.6.0-setup.exe) (أو [النسخة المحمولة](https://github.com/ahmadramaddann/qallap/releases/download/v0.6.0/qallap-0.6.0-portable.zip)).
 2. شغّله. إن حذّرك ويندوز فلأن الملف **غير موقّع**.
 3. تظهر نافذة قلّاب وحدها عند أول تشغيل.
 
@@ -44,7 +44,7 @@
 فيها تحويل آخر كلمة والنص المحدد والاختصارات، وليس فيها بعدُ سجل اللصق ولا النافذة.
 
 1. إن كنت تستعمل `gswitch` فأوقفه أولًا، فلا يعمل الاثنان معًا.
-2. نزّل [`qallap-0.5.0-gnome.zip`](https://github.com/ahmadramaddann/qallap/releases/download/v0.5.0/qallap-0.5.0-gnome.zip) ثم ثبّته:<br>`gnome-extensions install --force qallap-0.5.0-gnome.zip`
+2. نزّل [`qallap-0.6.0-gnome.zip`](https://github.com/ahmadramaddann/qallap/releases/download/v0.6.0/qallap-0.6.0-gnome.zip) ثم ثبّته:<br>`gnome-extensions install --force qallap-0.6.0-gnome.zip`
 3. سجّل الخروج ثم الدخول مرة واحدة.
 4. فعّلها:<br>`gnome-extensions enable qallap@ahmadramaddann.github.io`
 
